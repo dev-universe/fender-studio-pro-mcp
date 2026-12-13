@@ -37,6 +37,8 @@ pub struct SavedSong {
     pub tracks: Vec<SavedTrack>,
     pub mixer: Vec<SavedChannel>,
     pub plugins: Vec<SavedPlugin>,
+    pub media: Vec<SavedMedia>,
+    pub edit_groups: Vec<SavedEditGroup>,
     pub transport: BTreeMap<String, Value>,
     pub transport_time_unit: String,
     pub notes: Option<String>,
@@ -74,6 +76,8 @@ pub struct SavedTrack {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi_destination: Option<SavedMidiDestination>,
+    /// IDs of the edit groups the track belongs to.
+    pub groups: Vec<String>,
     pub hidden: bool,
     pub active_layer: Option<u32>,
     pub layers: Vec<SavedLayer>,
@@ -94,10 +98,45 @@ pub struct SavedEvent {
     pub name: String,
     pub start: f64,
     pub length: Option<f64>,
+    /// Unit of `length`, from the event's own `timeFormat`.
     pub time_unit: String,
+    /// Unit of `start`, which Studio Pro stores in the track's `timeFormat`.
+    pub start_time_unit: String,
     pub clip_id: Option<String>,
     pub muted: bool,
     pub attributes: BTreeMap<String, String>,
+    pub children: Vec<SavedEventChild>,
+}
+
+/// A direct child element of a saved event, such as its `volumeCurve`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedEventChild {
+    pub element: String,
+    pub id: Option<String>,
+    /// Attributes other than `x:id`.
+    pub attributes: BTreeMap<String, String>,
+    pub children: usize,
+}
+
+/// A clip in `Song/mediapool.xml`, which events name by `clip_id`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedMedia {
+    pub media_id: String,
+    pub kind: String,
+    pub url: Option<String>,
+    pub frame_count: Option<u64>,
+    pub sample_rate: Option<f64>,
+    pub channels: Option<u32>,
+    pub bit_depth: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedEditGroup {
+    pub id: String,
+    pub title: String,
+    pub active: bool,
+    /// Linked properties as four-character codes, such as `volu`.
+    pub linked: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -268,8 +307,13 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
         .map(|bytes| String::from_utf8(bytes).map(|s| s.trim_start_matches('\u{feff}').to_owned()))
         .transpose()
         .map_err(|_| "notes.txt is not UTF-8")?;
+    let mut media = Vec::new();
+    if let Some(pool) = archive.xml("Song/mediapool.xml")? {
+        read_media(&pool, &mut media);
+    }
     let mut mixer = Vec::new();
     let mut plugins = Vec::new();
+    let mut edit_groups = Vec::new();
     let mut synth_folder = None;
     let mut music_track_device = None;
     let device_entries: Vec<_> = archive
@@ -288,6 +332,8 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
                 synth_folder = Some(doc);
             } else if entry == "Devices/musictrackdevice.xml" {
                 music_track_device = Some(doc);
+            } else if entry == "Devices/editgroupmanager.xml" {
+                edit_groups = read_edit_groups(&doc);
             }
         }
     }
@@ -346,7 +392,7 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
         sample_rate: metadata.get("Media:SampleRate").and_then(|s| finite_number(s)),
         bit_depth: metadata.get("Media:BitDepth").and_then(|s| s.parse().ok()),
         length_seconds: metadata.get("Media:Length").and_then(|s| finite_number(s)).or_else(|| number(root, "length")),
-        tempo, time_signatures, tracks, mixer, plugins, transport,
+        tempo, time_signatures, tracks, mixer, plugins, media, edit_groups, transport,
         transport_time_unit: "seconds".into(), notes, unsupported_entries, warnings,
         limitations: vec![
             "This is the last saved document, not live DAW state".into(),
@@ -454,6 +500,13 @@ fn read_track(node: &XmlNode) -> SavedTrack {
         parent_folder: node.attr("parentFolder").map(str::to_owned),
         color: node.attr("color").map(str::to_owned),
         midi_destination: None,
+        groups: node
+            .attr("groups")
+            .unwrap_or("")
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .collect(),
         hidden: node
             .child_id("attributes")
             .is_some_and(|n| n.attr("hidden") == Some("1")),
@@ -476,15 +529,91 @@ fn read_events(node: &XmlNode, inherited_format: &str) -> Vec<SavedEvent> {
                 start: number(child, "start").unwrap_or(0.0),
                 length: number(child, "length"),
                 time_unit: time_unit(format).into(),
+                start_time_unit: time_unit(inherited_format).into(),
                 clip_id: child.attr("clipID").map(str::to_owned),
                 muted: child.attr("mute") == Some("1"),
                 attributes: child.attrs.clone(),
+                children: child.children.iter().map(event_child).collect(),
             });
         } else if child.attr("x:id") == Some("Events") || child.name == "List" {
             events.extend(read_events(child, inherited_format));
         }
     }
     events
+}
+
+fn event_child(node: &XmlNode) -> SavedEventChild {
+    SavedEventChild {
+        element: node.name.clone(),
+        id: node.attr("x:id").map(str::to_owned),
+        attributes: node
+            .attrs
+            .iter()
+            .filter(|(key, _)| *key != "x:id")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+        children: node.children.len(),
+    }
+}
+
+fn read_media(node: &XmlNode, output: &mut Vec<SavedMedia>) {
+    if let Some(media_id) = node.attr("mediaID") {
+        let format = node.child_id("format");
+        output.push(SavedMedia {
+            media_id: media_id.into(),
+            kind: node.name.clone(),
+            url: node
+                .child_id("path")
+                .and_then(|n| n.attr("url"))
+                .map(str::to_owned),
+            frame_count: format.and_then(|n| n.attr("frameCount")?.parse().ok()),
+            sample_rate: format.and_then(|n| number(n, "sampleRate")),
+            channels: format.and_then(|n| unsigned(n, "numChannels")),
+            bit_depth: format.and_then(|n| unsigned(n, "bitDepth")),
+        });
+    }
+    for child in &node.children {
+        read_media(child, output);
+    }
+}
+
+fn read_edit_groups(node: &XmlNode) -> Vec<SavedEditGroup> {
+    node.descendant_id("items")
+        .into_iter()
+        .flat_map(|n| &n.children)
+        .filter(|n| n.name == "EditGroup")
+        .map(|group| SavedEditGroup {
+            id: group.attr("id").unwrap_or("").into(),
+            title: group.attr("title").unwrap_or("").into(),
+            active: group.attr("active") == Some("1"),
+            linked: group
+                .child_id("linked")
+                .into_iter()
+                .flat_map(|n| &n.children)
+                .filter_map(|n| n.attr("value"))
+                .map(four_char_code)
+                .collect(),
+        })
+        .collect()
+}
+
+/// A saved 32-bit property code such as 1987013749 as its four characters, `volu`, or as given when it is not one.
+fn four_char_code(value: &str) -> String {
+    let bytes = value
+        .parse::<i64>()
+        .ok()
+        .and_then(|n| {
+            u32::try_from(n)
+                .ok()
+                .or_else(|| i32::try_from(n).ok().map(|n| n as u32))
+        })
+        .map(u32::to_be_bytes);
+    match bytes {
+        Some(bytes) if bytes.iter().all(u8::is_ascii_graphic) => {
+            bytes.iter().map(|&b| char::from(b)).collect()
+        }
+        _ => value.into(),
+    }
 }
 
 fn time_unit(format: &str) -> &str {
@@ -1097,5 +1226,53 @@ mod tests {
             summary(&tracks[2]),
             (json!("Keys"), Value::Null, Value::Null)
         );
+    }
+
+    #[test]
+    fn reads_media_pool_event_detail_and_edit_groups() {
+        let track = r#"<MediaTrack name="OH L" mediaType="Audio" trackID="track-b" timeFormat="2" groups="group1" group="OH Pair"><List x:id="Events"><AudioEvent clipID="{clip-b}" start="4" timeFormat="0" length="30.37" name="OH L"><Attributes x:id="volumeCurve" level="0.865964" fadeIn.length="0.5"/></AudioEvent></List></MediaTrack>"#;
+        let song = SONG.replace(
+            r#"<List x:id="Tracks">"#,
+            &format!(r#"<List x:id="Tracks">{track}"#),
+        );
+        let pool = r#"<MediaPool><Attributes x:id="rootFolder"><MediaFolder name="Audio"><AudioClip mediaID="{clip-b}" useCount="1"><Url x:id="path" type="1" url="file:///Media/OH%20L.wav"/><Attributes x:id="format" frameCount="1339317" sampleRate="44100" numChannels="1" bitDepth="24"/></AudioClip></MediaFolder></Attributes></MediaPool>"#;
+        let groups = r#"<EditGroupManager groupsSuspended="0"><Attributes x:id="groups" count="1"><List x:id="items"><EditGroup id="group1" title="OH Pair" active="1"><List x:id="linked"><Data value="1162103124"/><Data value="1987013749"/><Data value="-1"/></List></EditGroup></List></Attributes></EditGroupManager>"#;
+        let file = write_archive(&[
+            ("Song/song.xml", &song),
+            ("Song/mediapool.xml", pool),
+            ("Devices/editgroupmanager.xml", groups),
+        ]);
+        let song = serde_json::to_value(read_song(file.path()).unwrap()).unwrap();
+        assert_eq!(
+            song["media"],
+            json!([{
+                "media_id": "{clip-b}", "kind": "AudioClip", "url": "file:///Media/OH%20L.wav",
+                "frame_count": 1339317, "sample_rate": 44100.0, "channels": 1, "bit_depth": 24,
+            }])
+        );
+        assert_eq!(
+            song["edit_groups"],
+            json!([{"id": "group1", "title": "OH Pair", "active": true, "linked": ["EDIT", "volu", "-1"]}])
+        );
+        let (oh, keys) = (&song["tracks"][0], &song["tracks"][1]);
+        assert_eq!(oh["groups"], json!(["group1"]));
+        assert_eq!(keys["groups"], json!([]));
+        let event = &oh["events"][0];
+        assert_eq!(
+            (
+                &event["start"],
+                &event["start_time_unit"],
+                &event["time_unit"]
+            ),
+            (&json!(4.0), &json!("quarter_note_beats"), &json!("seconds"))
+        );
+        assert_eq!(
+            event["children"],
+            json!([{
+                "element": "Attributes", "id": "volumeCurve", "children": 0,
+                "attributes": {"level": "0.865964", "fadeIn.length": "0.5"},
+            }])
+        );
+        assert_eq!(keys["events"][0]["children"], json!([]));
     }
 }
