@@ -41,3 +41,29 @@ readback issued 18 in 2.310 seconds. Four captures were released. Both host
 processes exited normally after 56.534 and 49.414 seconds. The original
 archive, saved scratch, 18 managed files and 10 changed profile files were
 verified after restoration.
+
+## Global aliases with FAT loaded
+
+R647 used build 113103 on macOS arm64 with a Black Panel Ampire in a
+muted, empty scratch. The live catalog identified FAT at index 5, and the
+trial loaded it into stomp slot 2. `stomp2.volume` was raw 5000 at tag
+12293. The two global aliases started at raw zero with empty displays.
+
+| Parameter written | Independent readback | FAT local Volume |
+| --- | --- | --- |
+| Global `controls.volume` | 0 → 7500 → 0 | 5000 throughout |
+| Global `controls.pitch` | 0 → 7500 → 0 | 5000 throughout |
+| Local `stomp2.volume` | 5000 → 7500 → 5000 | Matched each step |
+
+Two full reads after each global write agreed across the 102 stable rows.
+Only the written alias changed. When each global alias was nonzero, an
+independent component capture matched the FAT baseline fingerprint. The
+local positive control changed only its own row. All stable FAT rows and
+the component fingerprint matched the baseline again after restoration.
+Four read-only meters and the read-only tuner sensor were outside the
+settings comparison. This trial measured parameter and component readback
+with transport stopped and made no audio or persistence claim.
+
+The owner used 86 requests over 8.629 seconds. The protected scratch
+closed without saving. Its hash, the normal 18 managed files, and seven
+changed profile files were verified after normal app exit.
