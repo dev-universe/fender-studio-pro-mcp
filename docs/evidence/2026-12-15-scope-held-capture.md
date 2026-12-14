@@ -23,6 +23,20 @@ the same held 440 Hz trace with the original Send, after removing it, and
 after the host Undo restored the same Send UUID. The public response therefore
 identifies the held DSP snapshot without attributing it to the current route.
 
+R637 repeated this check through the public tool at `e81cde0316b1`. The mixer
+and the independent assignment read confirmed the Send was absent before
+one host Undo restored the same Send UUID. All 2,400 sample values matched
+before removal, after removal, and after Undo. Two independent reads agreed
+at each stage. The previous document token returned `document_changed`.
+The run used 114 requests in 30.838 seconds and made no saves.
+
+R639 set the Scope editor to the maximum 80,000-sample window and confirmed
+the displayed trace. Once stopped, the public tool refused access without
+sample data. It also refused an 800-sample window waiting for input after
+Retrigger. The next complete 800-sample capture produced two identical reads
+and seven rising zero crossings on lane A. The run used 114 requests in
+38.962 seconds and made no saves.
+
 The public run took 142 MCP requests over 41.495 seconds. Studio Pro exited
 normally after 72.070 seconds. The test made no saves. Both song hashes and
 all 31 Scope DSP rows matched their baselines. The normal 18 managed files and
