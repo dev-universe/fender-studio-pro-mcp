@@ -133,3 +133,27 @@ identities and all 31 DSP rows matched the saved fixture. Studio Pro exited
 normally after 29.740 seconds. The source and scratch song bytes were
 unchanged, and the normal installation and eight changed profile files
 were restored.
+
+## The task inherits a distinct lock
+
+R608 and R609 reopened the same protected fixture in separate Studio Pro
+8.1.1 build 113103 processes. On two independent reads in each process, the
+owner's borrowed object matched the AudioTaskProcessor layout. Its explicit
+lock was empty and its parent was present. The parent's accessor matched
+the stock method that returns an explicit lock if present and otherwise
+follows its own parent. REA/Ghidra, LLVM and four independent Craft Anything
+byte ranges supported the field and accessor identification.
+
+R610 followed that verified path through the immediate parent. Two reads
+found a non-null inherited lock that differed from both locks in the
+observed engine owner's context pair. This rules out treating either of
+those two locks as the task's lock for this fixture. The render context
+that actually contains the participant and the capture writers' lock
+coverage remain unverified. The diagnostic acquired no lock, changed no
+route, and copied no waveform samples.
+
+The three cold MCP sessions issued 11 requests each in 6.288, 2.352 and
+1.850 seconds. Each retained the exact Scope and Send and all 31 DSP rows.
+Studio Pro exited normally after 31.055, 25.964 and 23.824 seconds. Both
+original and saved scratch bytes matched, and each run restored the 18
+managed files and eight changed profile settings.
