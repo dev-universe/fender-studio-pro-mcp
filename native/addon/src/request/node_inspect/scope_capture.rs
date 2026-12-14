@@ -175,6 +175,17 @@ fn copy_lanes(addresses: [usize; 3]) -> Result<[[f32; WINDOW]; 3], String> {
     Ok(samples)
 }
 
+fn validate_samples(lanes: &[[f32; WINDOW]; 3]) -> Result<(), &'static str> {
+    if lanes.iter().flatten().any(|sample| !sample.is_finite()) {
+        return Err("Scope held capture contains a non-finite sample");
+    }
+    // Restoring settings can zero the arrays while leaving a completed header.
+    if lanes.iter().flatten().all(|sample| *sample == 0.0) {
+        return Err("Scope held capture contains only zero samples and may have been cleared");
+    }
+    Ok(())
+}
+
 pub(in crate::native_script::request) fn observe(
     ctx: &Context<'_>,
     effect: usize,
@@ -245,12 +256,26 @@ pub(in crate::native_script::request) fn observe(
     drop(guard);
     route.check()?;
     ctx.check()?;
-    if lanes.iter().flatten().any(|sample| !sample.is_finite()) {
-        return Err("Scope held capture contains a non-finite sample".into());
-    }
+    validate_samples(&lanes)?;
     Ok(json!({
         "window_samples": WINDOW,
         "source": "held_scope_dsp",
         "lanes": { "a": lanes[0].as_slice(), "b": lanes[1].as_slice(), "c": lanes[2].as_slice() },
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleared_sample_arrays_are_rejected_even_with_signed_zero() {
+        let mut lanes = [[0.0; WINDOW]; 3];
+        lanes[1][0] = -0.0;
+        assert!(validate_samples(&lanes).is_err());
+        lanes[2][WINDOW - 1] = f32::MIN_POSITIVE;
+        assert_eq!(validate_samples(&lanes), Ok(()));
+        lanes[0][0] = f32::NAN;
+        assert!(validate_samples(&lanes).is_err());
+    }
 }

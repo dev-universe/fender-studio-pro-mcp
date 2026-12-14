@@ -338,7 +338,7 @@ impl McpServer {
             named::<operation::ScopeHeldCaptureGet>(
                 "scope_held_capture_get",
                 "scopeHeldCaptureGet",
-                "Read an 800-sample completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Returns three owned Float32 lanes from one held snapshot. The held trace can survive a routing edit. The result has no capture timestamp or input-route attribution.",
+                "Read an 800-sample completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Returns three owned Float32 lanes from one held snapshot. All-zero arrays are refused because a settings restore can clear samples without clearing the completed flag. The result has no capture timestamp or input-route attribution.",
                 false,
             ),
             named::<operation::ScopeSidechainAssignmentRemove>(

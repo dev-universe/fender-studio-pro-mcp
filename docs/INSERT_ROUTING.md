@@ -43,7 +43,9 @@ from `host_status`.
 The response contains three 800-sample Float32 lanes from one held DSP
 snapshot. The hold can survive a Send change, so the response carries no
 input-route attribution or absolute capture time. The tool refuses an
-unfinished hold, an unsupported window or layout, and a busy mixer lock.
+unfinished hold, an unsupported window or layout, a busy mixer lock, and
+all-zero sample arrays. A Scope settings restore can clear the arrays while
+leaving the Oneshot marked complete.
 [Live held-capture verification](evidence/2026-12-15-scope-held-capture.md)
 
 ## Move, insert or remove a node
