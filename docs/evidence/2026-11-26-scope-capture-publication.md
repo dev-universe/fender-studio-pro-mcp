@@ -157,3 +157,59 @@ The three cold MCP sessions issued 11 requests each in 6.288, 2.352 and
 Studio Pro exited normally after 31.055, 25.964 and 23.824 seconds. Both
 original and saved scratch bytes matched, and each run restored the 18
 managed files and eight changed profile settings.
+
+## Scope on the live mixer thread
+
+R615 reopened the protected fixture in Studio Pro 8.1.1 build 113103 on
+macOS arm64. It used the same Scope insert and Send, a stock Tone Generator
+on the source, and a muted Main at zero. The Scope trace was flat with the
+generator off. It showed about seven cycles at 440 Hz and about fourteen
+at 880 Hz in the same displayed window. The Main Right comparison trace
+stayed flat. The DSP read returned Side Left for the primary trace while
+the editor continued to label that selector Main Left.
+
+Thirteen observations, including pairs during the three playback windows,
+matched the exact effect's AudioFXMusicUnit. Both inspected contexts had
+non-null lock pointers, empty participant lists, and null published graph
+pointers. The stock Scope still drew the test signal while those slots
+were empty. Locating its live waveform producer requires the active mixer
+path.
+
+R616 repeated the off and 440 Hz comparisons in a fresh process and sampled
+the verified Studio Pro PID while transport was advancing. The two samples
+contained 2,345 and 4,500 mixer-thread samples respectively. Both stack
+trees include `AudioMixThread` invoking `AudioParallelProcessor` through its
+interface at object offset `+0x30`. That path dispatches a CCL worker task,
+then reaches the host audio effect wrapper and the Scope processing routine
+in `studioeffects`. The active-tone sample also reached the Scope capture
+code. The samples establish the rendering path and thread. Binding the
+renderer to an exact receiver pointer remains open.
+
+The installed host and effect image UUIDs matched the sampled arm64 images.
+REA/Ghidra, LLVM and ten independent Craft Anything byte ranges supported
+the call-site mapping. The parallel-processor type also matched the parent
+layout checked in R609–R610. Matching it to the saved route task's parent
+object and identifying the lock that protects the capture bytes require
+further observation.
+
+R615 issued 102 requests in 55.176 seconds and R616 issued 79 in 50.427
+seconds. Both kept the original Scope and Send, restored all 31 DSP rows,
+and exited normally without saving. The source and scratch songs kept
+their hashes. Both runs restored the 18 managed files and nine changed
+profile files. Raw stack reports remain local.
+
+R617 followed the authored graph's exact retained task to its live parent.
+The parent's secondary interface pointed to the AudioParallelProcessor
+method sampled in R616. During the flat and 440 Hz playback comparisons,
+eleven reads found a scheduler, an inherited lock, and three participant
+collections with two, three and one entries. Direct equality checks
+against the task, effect and AudioFXMusicUnit were false in all three
+collections. The task's processing target also differed from the effect
+and music unit. The next comparison requires the scheduler's nested
+processing targets and their instance bindings.
+
+R617 made 79 requests in 40.174 seconds and the application exited
+normally after 71.762 seconds. The test kept the same Scope and Send,
+restored all 31 DSP rows and the source mixer, and closed without saving.
+Both songs retained their hashes and all 18 managed files and nine
+changed profile files were restored.
