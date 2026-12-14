@@ -33,3 +33,26 @@ unmodified Live preset containers from R607 also carry controller and info
 chunks, so the SDK probe passed the extracted payload to the processor.
 Applying those full containers in Studio Pro and cold song persistence of
 the activated instrument and FX remain unverified.
+
+## Processor preset application in Studio Pro
+
+R638 wrapped each of the two original Live `Comp` byte sequences in its own
+processor-only VST3 container. The original preset files were preserved. The
+test used the existing `serum2_load` and `serum2_preset_apply` tools in Studio
+Pro 8.1.1 build 113103 on macOS arm64 with the Xfer-signed 2.1.5 demo mapped in
+the process. The test build was `e81cde0316b1`. Main was muted at volume zero
+and the timeline was empty.
+
+| Variant | Original `Comp` | Typed DSP rows | Changed rows |
+| --- | ---: | ---: | ---: |
+| Serum 2 | 1,299 bytes | 2,623 | 14 |
+| Serum 2 FX | 1,314 bytes | 2,623 | 12 |
+
+Each apply receipt matched the exact instance and input digest. Two separate
+full DSP reads agreed after each apply. All reported values in the other
+instance remained unchanged. The test used 202 requests over 24.613 seconds
+and closed the empty-timeline scratch song without saving. The scratch file
+hash, normal 18-file managed installation, and eight changed profile files
+were verified after closure. The temporary official demo was retired from the
+scan directory. The R607 SDK results above are the audio comparison for these
+inputs. R638 measured the in-host application and parameter readback.
