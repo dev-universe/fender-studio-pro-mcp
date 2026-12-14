@@ -3286,7 +3286,9 @@ pub fn schema() -> Value {
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}},
         {"if":{"properties":{"operation":{"enum":["pluginMultiChildParameters","plugin_multi_child_parameters"]}},"required":["operation"]},
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}},
-        {"if":{"properties":{"operation":{"enum":["pluginMultiChildFilterEnvSet","plugin_multi_child_filter_env_set","scopeHeldCaptureGet","scope_held_capture_get"]}},"required":["operation"]},
+        {"if":{"properties":{"operation":{"enum":["pluginMultiChildFilterEnvSet","plugin_multi_child_filter_env_set"]}},"required":["operation"]},
+            "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}},
+        {"if":{"properties":{"operation":{"enum":["scopeHeldCaptureGet","scope_held_capture_get"]}},"required":["operation"]},
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}}
     ]);
     schema
