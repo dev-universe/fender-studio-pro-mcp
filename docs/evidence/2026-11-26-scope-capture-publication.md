@@ -81,3 +81,79 @@ both native IDs matching the saved fixture. It acquired no lock and read
 no waveform samples. The host exited after 27.770 seconds with the
 original and saved scratch bytes unchanged. All 18 managed files and
 nine changed profile files were restored.
+
+## Stock route edits withdraw the published graph
+
+R600 followed the participant lookup into its stock route-update and
+removal callers in the same arm64 image, matched byte for byte with the
+current local Studio Pro 8.1.1 build 113103. The route-update path first
+matches the exact supplied object in the channel's list. It then forms a
+separate participant identity from the channel at `+0x30` and locates
+that identity in the engine context. These are separate checks.
+
+The stock helper saves the selected context's published graph and clears the
+published pointer under the context lock if present. It releases that lock
+before returning to the route caller. The caller resolves the route-specific
+processor using the channel's retained owner and performs the update while
+publication is withdrawn. Removal uses the same withdrawal helper before
+clearing the affected route. Finish may build a graph from the current
+participants, connect the context's lock to it, and publish the resulting
+graph under the context lock. Reacquiring that lock to publish is separate
+from the route update itself.
+
+This identifies a stock route mutation boundary. The helper changes
+publication and may rebuild the graph, so invoking it for a waveform read
+would disturb the state under observation. The exact Scope processor's
+membership in the currently published graph, coverage of every capture
+writer, and preservation of the capture generation still require live
+evidence. This check did not launch Studio Pro, acquire a lock, or read
+capture samples.
+
+REA/Ghidra resolved 15 procedure queries. Six Craft Anything byte ranges
+matched the image and 83 independently decoded LLVM instruction words.
+
+## Owner on the saved Scope Send route
+
+R606 reopened the write-protected Scope Send fixture in a fresh Studio Pro
+8.1.1 build 113103 process. The diagnostic matched the exact Scope insert
+and Send, then checked the route's class, canonical object, source and
+destination. Two independent reads found the stock route flag set and the
+same owner vtable at image offset `0x1b91480`. The reads made no route
+changes and acquired no lock.
+
+On the same arm64 image, the stock rebuild path uses this owner field when
+the flag is set. It reads a borrowed pointer at owner offset `+0x358`, checks
+the AudioTaskProcessor type and uses its lock provider. The provider can
+return an explicit task lock or resolve a parent lock. The live trial stopped
+at the owner field. The task pointer, the lock compared with the active
+graph's lock, and the generation of any capture samples are still unverified.
+
+The fresh MCP session made 11 requests in 3.026 seconds. The Scope and Send
+identities and all 31 DSP rows matched the saved fixture. Studio Pro exited
+normally after 29.740 seconds. The source and scratch song bytes were
+unchanged, and the normal installation and eight changed profile files
+were restored.
+
+## The task inherits a distinct lock
+
+R608 and R609 reopened the same protected fixture in separate Studio Pro
+8.1.1 build 113103 processes. On two independent reads in each process, the
+owner's borrowed object matched the AudioTaskProcessor layout. Its explicit
+lock was empty and its parent was present. The parent's accessor matched
+the stock method that returns an explicit lock if present and otherwise
+follows its own parent. REA/Ghidra, LLVM and four independent Craft Anything
+byte ranges supported the field and accessor identification.
+
+R610 followed that verified path through the immediate parent. Two reads
+found a non-null inherited lock that differed from both locks in the
+observed engine owner's context pair. This rules out treating either of
+those two locks as the task's lock for this fixture. The render context
+that actually contains the participant and the capture writers' lock
+coverage remain unverified. The diagnostic acquired no lock, changed no
+route, and copied no waveform samples.
+
+The three cold MCP sessions issued 11 requests each in 6.288, 2.352 and
+1.850 seconds. Each retained the exact Scope and Send and all 31 DSP rows.
+Studio Pro exited normally after 31.055, 25.964 and 23.824 seconds. Both
+original and saved scratch bytes matched, and each run restored the 18
+managed files and eight changed profile settings.
