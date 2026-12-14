@@ -111,3 +111,25 @@ capture samples.
 
 REA/Ghidra resolved 15 procedure queries. Six Craft Anything byte ranges
 matched the image and 83 independently decoded LLVM instruction words.
+
+## Owner on the saved Scope Send route
+
+R606 reopened the write-protected Scope Send fixture in a fresh Studio Pro
+8.1.1 build 113103 process. The diagnostic matched the exact Scope insert
+and Send, then checked the route's class, canonical object, source and
+destination. Two independent reads found the stock route flag set and the
+same owner vtable at image offset `0x1b91480`. The reads made no route
+changes and acquired no lock.
+
+On the same arm64 image, the stock rebuild path uses this owner field when
+the flag is set. It reads a borrowed pointer at owner offset `+0x358`, checks
+the AudioTaskProcessor type and uses its lock provider. The provider can
+return an explicit task lock or resolve a parent lock. The live trial stopped
+at the owner field. The task pointer, the lock compared with the active
+graph's lock, and the generation of any capture samples are still unverified.
+
+The fresh MCP session made 11 requests in 3.026 seconds. The Scope and Send
+identities and all 31 DSP rows matched the saved fixture. Studio Pro exited
+normally after 29.740 seconds. The source and scratch song bytes were
+unchanged, and the normal installation and eight changed profile files
+were restored.
