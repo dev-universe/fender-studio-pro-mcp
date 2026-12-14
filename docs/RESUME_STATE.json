@@ -7,7 +7,7 @@
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
     "main_at_checkpoint": "326a3f2d9789289834b8d1c94c4eeb889a9ed920",
-    "last_verified_scope_trial": "R608",
+    "last_verified_scope_trial": "R610",
     "last_verified_serum_trial": "R607",
     "merged_pull_requests": [363, 365, 366],
     "open_pull_requests": [364, 367],
@@ -17,7 +17,7 @@
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Verify and merge the exact current heads in Scope-first order. Match the observed Scope task's parent-provider lock to the active published graph and qualify capture generation before any capture-memory read. Complete Serum 2 and Serum 2 FX song-save and cold-reopen tests when vendor activation is confirmed."
+    "next": "Verify and merge ready PRs one at a time on exact heads against current main. Scope's observed inherited lock differs from both candidate engine-context locks. Find the exact render participant's context and publication ownership before qualifying capture generation or reading waveform memory. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
