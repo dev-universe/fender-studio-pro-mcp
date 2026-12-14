@@ -6,19 +6,19 @@
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "e32e5f7cab4d9d6be421407ca0c72c26ae79692c",
-    "last_verified_scope_trial": "R623",
+    "main_at_checkpoint": "23304789c50a3c0507d7f840a597d9a9acaba37b",
+    "last_verified_scope_trial": "R631",
     "last_partial_scope_trial": "R619",
     "last_verified_serum_trial": "R607",
-    "merged_pull_requests": [363, 365, 366, 364, 368],
-    "open_pull_requests": [367, 369],
+    "merged_pull_requests": [363, 365, 366, 364, 368, 369],
+    "open_pull_requests": [367, 370],
     "remaining_builtin_units": 11,
     "remaining_hardware_units_within_builtin": 4,
     "remaining_activated_serum_persistence_trials": 2,
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Finish the required checks of Serum #367 and Scope #369, merging independently against current main. The sampled virtual call is bound to the exact Scope effect. Prove what protects its capture callback and the lifetime of one published capture before reading samples. Complete both Serum song-persistence trials when vendor activation is confirmed."
+    "next": "Finish the required checks of Scope #370 and Serum #367 on exact heads against current main. Scope one-shot status and two distinct held captures were observed under the exact mixer lock. Their three scalar values cannot identify the capture generation. Verify the other writers, capture identity and buffer lifetime before any raw-sample read. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
