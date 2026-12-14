@@ -54,6 +54,10 @@ Serum #372는 헤드 `e1e0b3b8`의 두 필수 검사를 통과해 `ef1bb0d4`로 
 - [Serum #367](https://github.com/dev-universe/fender-studio-pro-mcp/pull/367)의 `770a9e04`, `7d541dce`, `feafd60b` 헤드는 코어를 통과했다. GitHub는 macOS arm64 호스팅 러너를 배정하지 못해 각 잡을 취소했다. Scope #370까지 반영한 헤드 `f2c685e9`는 코어 5분 15초, macOS arm64 7분 6초에 통과해 `d2f89bdb`로 병합됐다. 원격 브랜치와 검증 자료를 보존하고 완료 워크트리를 닫아 같은 볼륨에서 8,932 KiB를 확보했다. #362는 별도 작업이다. [통과한 검사](https://github.com/dev-universe/fender-studio-pro-mcp/actions/runs/49343436868)
 - Pedalboard 빈 슬롯 이동 R439, 동일 모델 교환 R444, 비인접 교환 R442는 Studio Pro 8.1.1 빌드 113103에서 각 1회 저장 후 새 프로세스로 재열었다. 공개 도구, 화면과 직렬화 결과를 대조했다. 같은 모델의 첫 프로세스 DSP 행과 빈 슬롯의 활성 별칭은 재열기 때 갱신됐다. [빈 슬롯 #228](https://github.com/dev-universe/fender-studio-pro-mcp/pull/228) · [동일 모델 #231](https://github.com/dev-universe/fender-studio-pro-mcp/pull/231) · [비인접 #230](https://github.com/dev-universe/fender-studio-pro-mcp/pull/230)
 
+## Ampire FAT에서 전역 별칭 재검증
+
+R647은 R586의 Black Panel 소유곡 복사본에서 스톰프 슬롯 2의 FAT를 정확히 선택했다. 전역 Volume과 Pitch 각각 `0→7500→0`을 독립 확인했다. FAT 로컬 Volume은 `5000`이고 다른 설정과 컴포넌트 지문도 그대로였다. 로컬 Volume 직접 쓰기는 `5000→7500→5000`이며 타깃 행만 바뀌고 FAT 전체 상태가 돌아왔다. 102개 안정 행을 단계별 두 번 대조했다. 86요청·8.629초, 앱 47.382초. 미저장 종료 후 보호곡 해시, 기존 설치 18개와 설정 7개를 확인했다. 실제 처리 효과는 측정하지 않았다. [Ampire #373](https://github.com/dev-universe/fender-studio-pro-mcp/pull/373)
+
 ## 설치와 정리
 
 비공개 Scope 진단 근거와 최근 처리기 워크트리는 후속 소속 확인용으로 보존했다. R619의 네이티브 빌드와 기호는 다음 시험 빌드 전에 별도로 보관했다. 운영 적용 전에 정식 버전과 앱 상태를 다시 확인한다.
