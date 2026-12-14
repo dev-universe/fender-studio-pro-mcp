@@ -41,3 +41,17 @@ The public run took 142 MCP requests over 41.495 seconds. Studio Pro exited
 normally after 72.070 seconds. The test made no saves. Both song hashes and
 all 31 Scope DSP rows matched their baselines. The normal 18 managed files and
 nine changed profile files were restored and checked.
+
+## Cleared arrays after a settings restore
+
+R648 observed that loading the same Scope settings capsule cleared all sample
+values while the internal completion flag remained set. Before the fix, the
+public operation returned those zero-filled lanes as an observed snapshot.
+
+R649 verified the corrected release inputs. The 440 Hz and 880 Hz holds
+had different samples and the same 761-byte settings capsule fingerprint.
+Restoring that capsule kept all 31 settings unchanged. Two independent
+held-capture reads then returned `not_applied` without sample data. Three
+capsule tokens were released. The run used 156 requests in 16.633 seconds,
+made no saves, and verified both original song hashes and the restored
+installation.
