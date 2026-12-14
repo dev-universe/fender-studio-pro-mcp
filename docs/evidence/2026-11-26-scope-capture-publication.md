@@ -245,3 +245,49 @@ source mixer, closed without saving, and verified both song hashes. It
 restored all 18 managed files and nine changed profile files. The probe
 acquired no lock and copied no waveform samples. The raw observations
 and diagnostic builds remain local.
+
+## One-shot state under the mixer lock
+
+In the matching Studio Pro 8.1.1 build 113103 arm64 host, both stock
+mixer paths attempt a lock around the parallel processor call. The mixer
+obtains this lock through the renderer's `ILockProvider`. R624 queried
+that same interface in the protected song and matched its returned lock to
+the exact Scope renderer's inherited lock eleven times. The separate
+optional lock field at the individual effect callback was readable and
+null in those observations. R625 verified the CCL `ExclusiveLock` table
+and made eleven successful non-blocking acquisitions. The two identity
+checks and release took 1–4 microseconds after acquisition in that trial.
+
+R626 rejected a direct DSP binding check. R627 confirmed that the host
+effect points to the stock Scope component wrapper. R628 followed its
+algorithm pointer and matched both the process and capture methods in the
+installed effect image. The diagnostic then read three scalar fields
+under the identified mixer lock. The 800-sample window, clear trigger
+latch, and zero collected count remained the same in all eleven reads
+in ordinary sweep mode, including reads while a waveform was visible.
+
+R629 enabled Oneshot on the same Scope insert and Send. Two independent
+reads per stage showed the following results during playback. The final
+stage used the generator's independently verified Off setting.
+
+| Stage | Window | Latch | Collected | Scope display |
+| --- | ---: | ---: | ---: | --- |
+| Armed, generator off | 800 | 0 | 0 | Flat |
+| Generator at 440 Hz | 800 | 1 | 800 | Periodic trace |
+| Generator off again | 800 | 1 | 800 | The held trace |
+
+R630 repeated the test and applied the existing native `retrigger_scope`
+action once with the generator off. Two reads showed the latch and count
+return to zero while the editor still showed the previous trace. After the
+new input, set to 880 Hz, two reads returned latch 1 and count 800 again.
+The second trace was periodic. Its exact frequency was not established
+from the first one-shot window. The identical full-count states on both
+sides of the rearm show why the three scalars cannot identify a capture
+generation. The retained editor trace can also outlast its capture state.
+
+R629 issued 98 requests in 44.673 seconds. R630 issued 130 in 48.808
+seconds. Both apps exited normally without saving. The Scope insert,
+Send, all 31 DSP rows and both song hashes matched. The normal 18 managed
+files and nine changed profile files were restored in each trial. No
+waveform samples were copied. A public reader still needs the scope of
+all writers and the lifetime of the data it returns.
