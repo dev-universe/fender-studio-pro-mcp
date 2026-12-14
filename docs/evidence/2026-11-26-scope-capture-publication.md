@@ -213,3 +213,35 @@ normally after 71.762 seconds. The test kept the same Scope and Send,
 restored all 31 DSP rows and the source mixer, and closed without saving.
 Both songs retained their hashes and all 18 managed files and nine
 changed profile files were restored.
+
+## Exact receiver on the sampled path
+
+R618 through R622 followed the authored task's renderer through successive
+child calls. R620 through R622 repeated the flat and 440 Hz comparisons
+in fresh Studio Pro 8.1.1 build 113103 processes. The authored path and
+the R616 audio-thread stack shared two wrappers. The first child's
+dispatch continued past the second shared wrapper into two other
+processors, so following the first child alone did not identify the Scope
+receiver. R619 reached its static child dispatch observation before its
+screen confirmation timed out. The protected song and the installation
+were verified after that run.
+
+R623 used the saved return address from R616 to check an earlier call
+within the shared wrapper. The return address immediately follows the
+virtual call at slot `+0x1e0`. The first-child call happens later. LLVM
+and three Craft Anything byte ranges checked the wrapper, the matched
+processor's call into the host audio effect, and the effect's dispatch.
+All eleven stable observations in R623 found the expected virtual target
+and matched its effect pointer to the exact Scope instance resolved by
+the MCP. Those observations included the flat and 440 Hz playback windows
+with the same Scope insert and Send. The probe found no non-null optional
+guard at the host effect call. The inherited parallel-processor lock was
+still present. Its coverage of the capture writer and the lifetime of a
+published capture need independent verification.
+
+R623 made 79 requests in 30.651 seconds and the application exited
+normally after 57.151 seconds. The test restored all 31 DSP rows and the
+source mixer, closed without saving, and verified both song hashes. It
+restored all 18 managed files and nine changed profile files. The probe
+acquired no lock and copied no waveform samples. The raw observations
+and diagnostic builds remain local.
