@@ -1,0 +1,29 @@
+# Scope held capture in Studio Pro 8.1.1
+
+R636 installed the release core and native extension from `247ea4933913` and
+opened a protected scratch song in Studio Pro 8.1.1 build 113103 on macOS arm64.
+The Main output was muted at volume zero. The test used the same stock Scope
+instance and Send throughout and stopped transport before reading each hold.
+
+| Signal and trigger state | Lane A rising zero crossings | Lanes B and C |
+| --- | --- | --- |
+| Completed 440 Hz Oneshot | 7 | 0 and 0 |
+| 880 Hz input before Retrigger | 7 | 0 and 0 |
+| 880 Hz input after Retrigger | 14 | 0 and 0 |
+
+Two public MCP reads per stage matched exactly. Each response had three lanes
+of 800 finite samples. After the input changed to 880 Hz, all returned samples
+still matched the prior capture until Retrigger. The editor displayed the old
+trace and the denser new trace in the corresponding phases. Normal sweep,
+playing transport, and an incorrect Scope instance each returned `not_applied`
+without sample data.
+
+R635 used a private diagnostic to test route lifetime separately. It observed
+the same held 440 Hz trace with the original Send, after removing it, and
+after the host Undo restored the same Send UUID. The public response therefore
+identifies the held DSP snapshot without attributing it to the current route.
+
+The public run took 142 MCP requests over 41.495 seconds. Studio Pro exited
+normally after 72.070 seconds. The test made no saves. Both song hashes and
+all 31 Scope DSP rows matched their baselines. The normal 18 managed files and
+nine changed profile files were restored and checked.
