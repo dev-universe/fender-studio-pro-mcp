@@ -335,6 +335,12 @@ impl McpServer {
                 "Observe whether the sole Send on one exact audio source channel is assigned to the exact stock Scope at insert slot 0 of another audio channel. Supply both unique channel names, the Scope instance UUID from plugin_inspect, and expected_document from host_status. Stop playback and recording first. Reports the authored assignment only.",
                 false,
             ),
+            named::<operation::ScopeHeldCaptureGet>(
+                "scope_held_capture_get",
+                "scopeHeldCaptureGet",
+                "Read an 800-sample completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Returns three owned Float32 lanes from one held snapshot. The held trace can survive a routing edit. The result has no capture timestamp or input-route attribution.",
+                false,
+            ),
             named::<operation::ScopeSidechainAssignmentRemove>(
                 "scope_sidechain_assignment_remove",
                 "scopeSidechainAssignmentRemove",
@@ -555,6 +561,7 @@ fn named<T: JsonSchema>(
                 | "pluginMultiChildParameters"
                 | "trackEventInput"
                 | "scopeSidechainAssignmentGet"
+                | "scopeHeldCaptureGet"
         );
     if document_required
         || matches!(
@@ -631,6 +638,7 @@ fn named<T: JsonSchema>(
             | "pluginMultiChildParameters"
             | "trackEventInput"
             | "scopeSidechainAssignmentGet"
+            | "scopeHeldCaptureGet"
     ) {
         tool = tool.with_annotations(ToolAnnotations::default().read_only(true));
     } else if operation == "externalPortMenu" {
@@ -841,7 +849,7 @@ impl ServerHandler for McpServer {
 
 #[cfg(test)]
 mod tests {
-    const EXPECTED_TOOL_COUNT: usize = 74;
+    const EXPECTED_TOOL_COUNT: usize = 75;
 
     use super::*;
 
@@ -1293,6 +1301,40 @@ mod tests {
         invalid["scope_channel"] = invalid["source_channel"].clone();
         let parsed = Operation::from_parts("scope_sidechain_assignment_get", invalid).unwrap();
         assert!(parsed.validate().is_err());
+    }
+
+    #[test]
+    fn scope_held_capture_requires_the_current_document_and_exact_scope() {
+        let specs = McpServer::specs();
+        let tool = &specs
+            .iter()
+            .find(|spec| spec.tool.name == "scope_held_capture_get")
+            .unwrap()
+            .tool;
+        assert_eq!(
+            tool.input_schema["required"],
+            json!(["scope_channel", "expected_instance", "expected_document"])
+        );
+        assert_eq!(
+            tool.annotations.as_ref().and_then(|a| a.read_only_hint),
+            Some(true)
+        );
+        let arguments = json!({
+            "scope_channel":"Receiver",
+            "expected_instance":"12345678-1234-1234-1234-123456789ABC"
+        });
+        let operation = Operation::from_parts("scope_held_capture_get", arguments.clone()).unwrap();
+        assert!(operation.requires_explicit_document());
+        assert!(operation.is_read_only());
+        operation.validate().unwrap();
+        let mut invalid = arguments;
+        invalid["expected_instance"] = json!("12345678-1234-1234-1234-123456789abc");
+        assert!(
+            Operation::from_parts("scope_held_capture_get", invalid)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

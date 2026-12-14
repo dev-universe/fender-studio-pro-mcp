@@ -52,6 +52,8 @@ pub enum Operation {
         alias = "scope_sidechain_assignment_get"
     )]
     ScopeSidechainAssignmentGet(ScopeSidechainAssignmentGet),
+    #[serde(rename = "scopeHeldCaptureGet", alias = "scope_held_capture_get")]
+    ScopeHeldCaptureGet(ScopeHeldCaptureGet),
     #[serde(
         rename = "scopeSidechainAssignmentRemove",
         alias = "scope_sidechain_assignment_remove"
@@ -303,6 +305,13 @@ pub enum PannerField {
 #[serde(deny_unknown_fields)]
 pub struct ScopeSidechainAssignmentGet {
     pub source_channel: String,
+    pub scope_channel: String,
+    pub expected_instance: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeHeldCaptureGet {
     pub scope_channel: String,
     pub expected_instance: String,
 }
@@ -1719,6 +1728,7 @@ impl Operation {
             | Self::Inserts(_)
             | Self::Sends(_)
             | Self::ScopeSidechainAssignmentGet(_)
+            | Self::ScopeHeldCaptureGet(_)
             | Self::PluginParams(_)
             | Self::PluginMultiChildParameters(_)
             | Self::PluginChoices(_)
@@ -1800,6 +1810,7 @@ impl Operation {
                     | Self::Serum2EventInputSet(_)
                     | Self::TrackEventInput(_)
                     | Self::ScopeSidechainAssignmentGet(_)
+                    | Self::ScopeHeldCaptureGet(_)
             )
     }
 
@@ -1895,6 +1906,14 @@ impl Operation {
                     &query.expected_instance,
                 )?;
                 validate_scope_uid(&query.expected_send, "Send")?;
+            }
+            Self::ScopeHeldCaptureGet(query) => {
+                if !valid_scope_channel_name(&query.scope_channel) {
+                    return Err(invalid(
+                        "Scope capture requires a bounded audio channel name",
+                    ));
+                }
+                validate_scope_uid(&query.expected_instance, "Scope instance")?;
             }
             Self::ScopeSidechainAssignmentGet(query)
             | Self::ScopeSidechainAssignmentCreate(query) => {
@@ -3052,15 +3071,19 @@ fn validate_scope_target(
     receiver: &str,
     instance: &str,
 ) -> Result<(), OperationError> {
-    if [source, receiver].into_iter().any(|name| {
-        name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control)
-    }) || source == receiver
+    if !valid_scope_channel_name(source)
+        || !valid_scope_channel_name(receiver)
+        || source == receiver
     {
         return Err(invalid(
             "Scope assignment requires two distinct, bounded audio channel names",
         ));
     }
     validate_scope_uid(instance, "Scope instance")
+}
+
+fn valid_scope_channel_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= 256 && !name.chars().any(char::is_control)
 }
 
 fn validate_scope_uid(value: &str, name: &str) -> Result<(), OperationError> {
@@ -3263,7 +3286,7 @@ pub fn schema() -> Value {
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}},
         {"if":{"properties":{"operation":{"enum":["pluginMultiChildParameters","plugin_multi_child_parameters"]}},"required":["operation"]},
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}},
-        {"if":{"properties":{"operation":{"enum":["pluginMultiChildFilterEnvSet","plugin_multi_child_filter_env_set"]}},"required":["operation"]},
+        {"if":{"properties":{"operation":{"enum":["pluginMultiChildFilterEnvSet","plugin_multi_child_filter_env_set","scopeHeldCaptureGet","scope_held_capture_get"]}},"required":["operation"]},
             "then":{"required":["expected_document"],"properties":{"expected_document":{"type":"string","minLength":1,"pattern":"\\S"}}}}
     ]);
     schema
