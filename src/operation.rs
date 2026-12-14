@@ -1423,6 +1423,27 @@ pub enum TrackEdit {
         before: Option<String>,
         after: Option<String>,
     },
+    /// Delete the plug-in in an insert slot, numbered from 0 as `inserts` lists them, when its name matches.
+    RemoveInsert {
+        channel: String,
+        #[schemars(range(max = 15))]
+        slot: u32,
+        plugin: String,
+    },
+    /// Delete a send, numbered from 0 as `sends` lists them, when its destination label matches.
+    RemoveSend {
+        channel: String,
+        #[schemars(range(max = 7))]
+        index: u32,
+        to: String,
+    },
+    /// Move a track or folder, with its contents, to a position among a folder's direct children.
+    MoveToFolder {
+        track: String,
+        folder: String,
+        #[schemars(range(max = 4095))]
+        index: u32,
+    },
     Events {
         track: String,
     },
@@ -3039,12 +3060,49 @@ impl Operation {
                         validate_notes(notes)?;
                     }
                     TrackEdit::AddNotes { notes, .. } => validate_notes(notes)?,
+                    TrackEdit::RemoveInsert {
+                        channel,
+                        slot,
+                        plugin,
+                    } => {
+                        validate_names(&[("channel", channel), ("plugin", plugin)])?;
+                        if *slot > 15 {
+                            return Err(invalid("Insert slot must be between 0 and 15"));
+                        }
+                    }
+                    TrackEdit::RemoveSend { channel, index, to } => {
+                        validate_names(&[("channel", channel), ("to", to)])?;
+                        if *index > 7 {
+                            return Err(invalid("Send index must be between 0 and 7"));
+                        }
+                    }
+                    TrackEdit::MoveToFolder {
+                        track,
+                        folder,
+                        index,
+                    } => {
+                        validate_names(&[("track", track), ("folder", folder)])?;
+                        if *index > 4095 {
+                            return Err(invalid("Folder position must be between 0 and 4095"));
+                        }
+                    }
                     _ => {}
                 }
             }
         }
         Ok(())
     }
+}
+
+fn validate_names(fields: &[(&str, &String)]) -> Result<(), OperationError> {
+    for (field, value) in fields {
+        if value.trim().is_empty() || value.len() > 256 || value.chars().any(char::is_control) {
+            return Err(invalid(format!(
+                "Track edit {field} must contain 1 to 256 UTF-8 bytes without control characters"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_scope_target(
@@ -4456,6 +4514,55 @@ mod tests {
             json!({"ops":[{"op":"addAudioTrack","name":"Scratch","format":"5.1","script":"unchecked"}]}),
         ] {
             assert!(Operation::from_parts("trackTask", args).is_err());
+        }
+    }
+
+    #[test]
+    fn slot_removal_and_positioned_moves_take_exact_bounded_fields() {
+        let valid = [
+            json!({"op":"removeInsert","channel":"Kik In 2","slot":0,"plugin":"Pro EQ"}),
+            json!({"op":"removeSend","channel":"Kik In","index":1,"to":"SC - Bass DI 2 · Inserts · Compressor"}),
+            json!({"op":"moveToFolder","track":"Drums","folder":"New Mix","index":0}),
+        ];
+        for op in &valid {
+            let operation = Operation::from_parts("trackTask", json!({"ops":[op]})).unwrap();
+            operation.validate().unwrap();
+            assert!(!operation.is_read_only());
+            assert_eq!(operation.wire(), ("trackTask".into(), json!({"ops":[op]})));
+        }
+        for (op, field, value) in [
+            (0, "slot", json!(16)),
+            (1, "index", json!(8)),
+            (2, "index", json!(4096)),
+            (0, "plugin", json!(" ")),
+            (1, "to", json!("x\0y")),
+            (2, "folder", json!("x".repeat(257))),
+        ] {
+            let mut edit = valid[op].clone();
+            edit[field] = value;
+            let operation = Operation::from_parts("trackTask", json!({"ops":[edit]})).unwrap();
+            assert!(operation.validate().is_err(), "{field}");
+        }
+        for (op, field, value) in [
+            (0, "slot", json!(-1)),
+            (1, "index", json!(1.5)),
+            (2, "index", json!("0")),
+            (0, "expected", json!("Pro EQ")),
+        ] {
+            let mut edit = valid[op].clone();
+            edit[field] = value;
+            assert!(
+                Operation::from_parts("trackTask", json!({"ops":[edit]})).is_err(),
+                "{field}"
+            );
+        }
+        for (op, field) in [(0, "plugin"), (1, "to"), (2, "index")] {
+            let mut edit = valid[op].clone();
+            edit.as_object_mut().unwrap().remove(field);
+            assert!(
+                Operation::from_parts("trackTask", json!({"ops":[edit]})).is_err(),
+                "{field}"
+            );
         }
     }
 

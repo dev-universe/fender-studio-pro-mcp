@@ -79,6 +79,14 @@ pub struct SavedTrack {
     /// IDs of the edit groups the track belongs to.
     pub groups: Vec<String>,
     pub hidden: bool,
+    /// The track's own mute, which a muted folder sets on every track inside it.
+    pub mute: bool,
+    /// Tempo mode: 0 Don't Follow, 1 Follow, 2 Timestretch.
+    pub tempo_follow: Option<u32>,
+    /// For a folder track, the unique IDs of the channels muted on their own when the folder was muted, which
+    /// unmuting the folder leaves muted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mute_ids: Option<Vec<String>>,
     pub active_layer: Option<u32>,
     pub layers: Vec<SavedLayer>,
     pub events: Vec<SavedEvent>,
@@ -156,6 +164,23 @@ pub struct SavedChannel {
     pub solo: bool,
     pub output: Option<String>,
     pub automation_mode: Option<u32>,
+    pub sends: Vec<SavedSend>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedSend {
+    /// Position among the channel's sends, from 0, as the live sends read numbers them.
+    pub index: u32,
+    /// The destination's saved label, such as `Room Reverb` or `Bass DI · Inserts · Compressor/SC`.
+    pub to: Option<String>,
+    /// Unique ID of the destination channel, or of the plug-in instance a sidechain send keys.
+    pub destination_id: Option<String>,
+    /// The destination's input, such as `Input` or a sidechain's `AudioInput01`.
+    pub destination_input: Option<String>,
+    pub prefader: bool,
+    /// A muted send.
+    pub bypass: bool,
+    pub level: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -503,13 +528,23 @@ fn read_track(node: &XmlNode) -> SavedTrack {
         groups: node
             .attr("groups")
             .unwrap_or("")
-            .split(|c: char| c == ',' || c.is_whitespace())
+            .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
             .filter(|id| !id.is_empty())
             .map(str::to_owned)
             .collect(),
         hidden: node
             .child_id("attributes")
             .is_some_and(|n| n.attr("hidden") == Some("1")),
+        mute: node.attr("mute") == Some("1"),
+        tempo_follow: unsigned(node, "tempoFollow"),
+        mute_ids: (node.name == "FolderTrack").then(|| {
+            node.child_id("muteID")
+                .into_iter()
+                .flat_map(|n| &n.children)
+                .filter_map(|n| n.attr("uid"))
+                .map(str::to_owned)
+                .collect()
+        }),
         active_layer,
         layers,
         events,
@@ -672,11 +707,43 @@ fn read_channels(
             automation_mode: node
                 .child_id("Automation")
                 .and_then(|n| unsigned(n, "mode")),
+            sends: read_sends(node),
         });
     }
     for child in &node.children {
         read_channels(child, group, output, warnings);
     }
+}
+
+fn read_sends(channel: &XmlNode) -> Vec<SavedSend> {
+    channel
+        .child_id("Sends")
+        .into_iter()
+        .flat_map(|n| &n.children)
+        .filter(|n| {
+            n.attr("x:id").is_none() && n.attr("name").is_some_and(|name| name.starts_with("Send"))
+        })
+        .enumerate()
+        .map(|(index, send)| {
+            let destination = send.child_id("destination");
+            let object = destination.and_then(|n| n.attr("objectID"));
+            let (id, input) = match object.and_then(|o| o.rsplit_once('/')) {
+                Some((id, input)) => (Some(id.to_owned()), Some(input.to_owned())),
+                None => (object.map(str::to_owned), None),
+            };
+            SavedSend {
+                index: index as u32,
+                to: destination
+                    .and_then(|n| n.attr("friendlyName"))
+                    .map(str::to_owned),
+                destination_id: id,
+                destination_input: input,
+                prefader: send.attr("prefader") == Some("1"),
+                bypass: send.attr("bypass") == Some("1"),
+                level: number(send, "level"),
+            }
+        })
+        .collect()
 }
 
 fn scan_plugins(
@@ -969,6 +1036,51 @@ mod tests {
         ] {
             assert!(invalid.get("midi_destination").is_none());
         }
+    }
+
+    #[test]
+    fn reads_sends_track_mute_tempo_mode_folder_mute_ids_and_two_groups() {
+        let song = r#"<Song><Attributes x:id="Root"><List x:id="Tracks">
+            <FolderTrack name="Archive" trackID="folder-a" mute="1"><List x:id="muteID"><UID uid="{CH-B}"/></List></FolderTrack>
+            <FolderTrack name="Open" trackID="folder-b"/>
+            <MediaTrack name="Kick" mediaType="Audio" trackID="track-a" parentFolder="folder-a" tempoFollow="2" mute="1" groups="group1;group2"/>
+            <MediaTrack name="Click" mediaType="Audio" trackID="track-b" tempoFollow="0"/>
+            </List></Attributes></Song>"#;
+        let mixer = r#"<AudioMixer><AudioTrackChannel label="Kick"><Attributes x:id="Sends">
+            <Attributes x:id="Presets" pname="default"/>
+            <Attributes name="Send01" bypass="1" prefader="0" level="1"><Connection x:id="destination" objectID="{PLUG}/AudioInput01" friendlyName="Bass · Inserts · Compressor/SC"/></Attributes>
+            <Attributes name="Send02" bypass="0" prefader="1" level="0.5"><Connection x:id="destination" objectID="{FX-A}/Input" friendlyName="Room Reverb"/></Attributes>
+            </Attributes></AudioTrackChannel><AudioTrackChannel label="Click"/></AudioMixer>"#;
+        let file = write_archive(&[("Song/song.xml", song), ("Devices/audiomixer.xml", mixer)]);
+        let saved = serde_json::to_value(read_song(file.path()).unwrap()).unwrap();
+        let tracks = &saved["tracks"];
+        assert_eq!(
+            (&tracks[0]["mute"], &tracks[0]["mute_ids"]),
+            (&json!(true), &json!(["{CH-B}"]))
+        );
+        assert_eq!(
+            (&tracks[1]["mute"], &tracks[1]["mute_ids"]),
+            (&json!(false), &json!([]))
+        );
+        assert_eq!(
+            (&tracks[2]["mute"], &tracks[2]["tempo_follow"]),
+            (&json!(true), &json!(2))
+        );
+        assert_eq!(
+            (&tracks[3]["tempo_follow"], tracks[3].get("mute_ids")),
+            (&json!(0), None)
+        );
+        assert_eq!(tracks[0]["tempo_follow"], Value::Null);
+        assert_eq!(
+            saved["mixer"][0]["sends"],
+            json!([
+                {"index":0, "to":"Bass · Inserts · Compressor/SC", "destination_id":"{PLUG}", "destination_input":"AudioInput01",
+                 "prefader":false, "bypass":true, "level":1.0},
+                {"index":1, "to":"Room Reverb", "destination_id":"{FX-A}", "destination_input":"Input",
+                 "prefader":true, "bypass":false, "level":0.5},
+            ])
+        );
+        assert_eq!(saved["mixer"][1]["sends"], json!([]));
     }
 
     #[test]
