@@ -6,12 +6,12 @@
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "ef1bb0d42cfe3c983d878b05d59b188ac0c7babb",
+    "main_at_checkpoint": "60abd9b1e4a6a1efdbec4be79d119e415a2fc81f",
     "last_verified_scope_trial": "R646",
     "last_partial_scope_trial": "R645",
     "last_verified_serum_trial": "R638",
-    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372],
-    "open_pull_requests": [371, 373],
+    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373],
+    "open_pull_requests": [371],
     "last_verified_ampire_trial": "R647",
     "remaining_builtin_units": 11,
     "remaining_hardware_units_within_builtin": 4,
@@ -19,7 +19,7 @@
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Merge Scope #371 and Ampire #373 one at a time after each exact head passes both required checks on current main. R646 proved stopped private 80000-sample reads at Hold 200 percent. Before a public large-window contract, qualify crop and rearm behavior and bound pagination by one held capture fingerprint. Complete both Serum song-persistence trials when vendor activation is confirmed."
+    "next": "Merge Scope #371 exact head b0bd3cf4 after both required checks pass on current main. R646 proved stopped private 80000-sample reads at Hold 200 percent. Before a public large-window contract, qualify crop and rearm behavior and bound pagination by one held capture fingerprint. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
