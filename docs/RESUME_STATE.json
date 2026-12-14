@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "updated_date": "2026-12-15",
-  "status": "ACTIVE_DEC14_PLUGIN_QUEUE_AT_CLOSED_HOST_BOUNDARY",
+  "status": "ACTIVE_DEC15_PLUGIN_QUEUE_AT_CLOSED_HOST_BOUNDARY",
   "resume_phrase": "진행 재개해",
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "326a3f2d9789289834b8d1c94c4eeb889a9ed920",
-    "last_verified_scope_trial": "R614",
+    "main_at_checkpoint": "e32e5f7cab4d9d6be421407ca0c72c26ae79692c",
+    "last_verified_scope_trial": "R623",
+    "last_partial_scope_trial": "R619",
     "last_verified_serum_trial": "R607",
-    "merged_pull_requests": [363, 365, 366],
-    "open_pull_requests": [364, 367],
+    "merged_pull_requests": [363, 365, 366, 364, 368],
+    "open_pull_requests": [367, 369],
     "remaining_builtin_units": 11,
     "remaining_hardware_units_within_builtin": 4,
     "remaining_activated_serum_persistence_trials": 2,
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Retry hosted macOS arm64 checks when runner capacity recovers and merge exact heads against current main. Scope's inherited lock differs from both candidate locks, and both participant collections remained empty during verified playback. Start with the exact effect's AudioFXMusicUnit and controlled processing signal to identify the real render context before reading capture memory. Complete both Serum song-persistence trials when vendor activation is confirmed."
+    "next": "Finish the required checks of Serum #367 and Scope #369, merging independently against current main. The sampled virtual call is bound to the exact Scope effect. Prove what protects its capture callback and the lifetime of one published capture before reading samples. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
