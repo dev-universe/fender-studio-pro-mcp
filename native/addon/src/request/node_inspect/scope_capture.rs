@@ -1,7 +1,10 @@
 use super::*;
 use crate::native_script::read_word;
+use sha2::{Digest, Sha256};
 
 const WINDOW: usize = 800;
+const MAX_WINDOW: usize = 80_000;
+const PAGE_SAMPLES: usize = 2_000;
 const LOCK_PROVIDER: Uid = Uid {
     a: 0xd2038d6e,
     b: 0x3169,
@@ -154,10 +157,9 @@ fn lane_addresses(dsp: usize) -> Option<[usize; 3]> {
     (a != b && b != c && a != c).then_some([a, b, c])
 }
 
-fn copy_lanes(addresses: [usize; 3]) -> Result<[[f32; WINDOW]; 3], String> {
-    let mut samples = [[0.0; WINDOW]; 3];
-    let bytes = std::mem::size_of::<[f32; WINDOW]>() as u64;
+fn copy_lanes(addresses: [usize; 3], samples: &mut [&mut [f32]; 3]) -> Result<(), String> {
     for (lane, address) in samples.iter_mut().zip(addresses) {
+        let bytes = std::mem::size_of_val(*lane) as u64;
         let mut copied = 0;
         let status = unsafe {
             mach_vm_read_overwrite(
@@ -172,25 +174,101 @@ fn copy_lanes(addresses: [usize; 3]) -> Result<[[f32; WINDOW]; 3], String> {
             return Err("Scope sample allocation could not be read completely".into());
         }
     }
-    Ok(samples)
+    Ok(())
 }
 
-fn validate_samples(lanes: &[[f32; WINDOW]; 3]) -> Result<(), &'static str> {
-    if lanes.iter().flatten().any(|sample| !sample.is_finite()) {
+fn validate_samples(lanes: &[&[f32]; 3]) -> Result<(), &'static str> {
+    let samples = || lanes.iter().flat_map(|lane| lane.iter());
+    if samples().any(|sample| !sample.is_finite()) {
         return Err("Scope held capture contains a non-finite sample");
     }
     // Restoring settings can zero the arrays while leaving a completed header.
-    if lanes.iter().flatten().all(|sample| *sample == 0.0) {
+    if samples().all(|sample| *sample == 0.0) {
         return Err("Scope held capture contains only zero samples and may have been cleared");
     }
     Ok(())
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::native_script::request) struct PageRequest {
+    offset: usize,
+    expected_capture_sha256: Option<String>,
+}
+
+impl PageRequest {
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.offset >= MAX_WINDOW {
+            return Err("Scope capture page offset is outside the supported range");
+        }
+        match self.expected_capture_sha256.as_deref() {
+            Some(digest)
+                if digest.len() == 64
+                    && digest
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) =>
+            {
+                Ok(())
+            }
+            None if self.offset == 0 => Ok(()),
+            _ => Err("Scope continuation requires the lowercase SHA-256 from the first page"),
+        }
+    }
+}
+
+fn capture_page(lanes: &[&[f32]; 3], page: &PageRequest) -> Result<Value, &'static str> {
+    let window = lanes[0].len();
+    if page.offset >= window {
+        return Err("Scope capture page offset exceeds the current window");
+    }
+    // Hash the full locked copy, including its width, before returning any slice.
+    // Identical sample content shares a digest regardless of capture time.
+    let mut digest = Sha256::new();
+    digest.update(b"fsp-scope-held-samples-v1\0");
+    digest.update((window as u32).to_le_bytes());
+    for lane in lanes {
+        for sample in *lane {
+            // The JavaScript bridge serializes either signed zero as JSON zero.
+            let bits = if *sample == 0.0 { 0 } else { sample.to_bits() };
+            digest.update(bits.to_le_bytes());
+        }
+    }
+    let digest = format!("{:x}", digest.finalize());
+    if page
+        .expected_capture_sha256
+        .as_ref()
+        .is_some_and(|expected| expected != &digest)
+    {
+        return Err("Scope capture content changed since the first page");
+    }
+    let end = (page.offset + PAGE_SAMPLES).min(window);
+    let [a, b, c] = lanes.map(|lane| &lane[page.offset..end]);
+    Ok(json!({
+        "window_samples": window,
+        "source": "held_scope_dsp",
+        "page": {
+            "offset": page.offset,
+            "sample_count": end - page.offset,
+            "next_offset": (end < window).then_some(end),
+            "capture_sha256": digest,
+        },
+        "lanes": { "a": a, "b": b, "c": c },
+    }))
 }
 
 pub(in crate::native_script::request) fn observe(
     ctx: &Context<'_>,
     effect: usize,
     image: usize,
+    page: Option<&PageRequest>,
 ) -> Result<Value, String> {
+    let capacity = if let Some(page) = page {
+        page.validate()?;
+        MAX_WINDOW
+    } else {
+        WINDOW
+    };
+    let mut samples: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0; capacity]);
     let route = GraphRoute::capture(ctx)?;
     let renderer = Renderer::observe(&route, image, effect)
         .ok_or("Scope renderer is outside the verified graph layout")?;
@@ -238,15 +316,25 @@ pub(in crate::native_script::request) fn observe(
         return Err("Scope renderer or DSP changed during capture".into());
     }
     let before = header(dsp).ok_or("Scope capture header is unavailable")?;
+    let window = before.window as usize;
     if !before.oneshot
         || !before.triggered
         || before.count != before.window
-        || before.window != WINDOW as u32
+        || !(window == WINDOW || (page.is_some() && window == MAX_WINDOW))
     {
-        return Err("Scope read requires a complete 800-sample Oneshot capture".into());
+        return Err(if page.is_some() {
+            "Scope paged read requires a complete 800- or 80000-sample Oneshot capture"
+        } else {
+            "Scope read requires a complete 800-sample Oneshot capture"
+        }
+        .into());
     }
     let addresses = lane_addresses(dsp).ok_or("Scope sample allocation layout changed")?;
-    let lanes = copy_lanes(addresses)?;
+    let [a, b, c] = &mut samples;
+    copy_lanes(
+        addresses,
+        &mut [&mut a[..window], &mut b[..window], &mut c[..window]],
+    )?;
     if header(dsp).as_ref() != Some(&before)
         || lane_addresses(dsp) != Some(addresses)
         || !still_current()
@@ -256,11 +344,15 @@ pub(in crate::native_script::request) fn observe(
     drop(guard);
     route.check()?;
     ctx.check()?;
+    let lanes = samples.each_ref().map(|lane| &lane[..window]);
     validate_samples(&lanes)?;
+    if let Some(page) = page {
+        return Ok(capture_page(&lanes, page)?);
+    }
     Ok(json!({
         "window_samples": WINDOW,
         "source": "held_scope_dsp",
-        "lanes": { "a": lanes[0].as_slice(), "b": lanes[1].as_slice(), "c": lanes[2].as_slice() },
+        "lanes": { "a": lanes[0], "b": lanes[1], "c": lanes[2] },
     }))
 }
 
@@ -272,10 +364,61 @@ mod tests {
     fn cleared_sample_arrays_are_rejected_even_with_signed_zero() {
         let mut lanes = [[0.0; WINDOW]; 3];
         lanes[1][0] = -0.0;
-        assert!(validate_samples(&lanes).is_err());
+        assert!(validate_samples(&lanes.each_ref().map(|lane| lane.as_slice())).is_err());
         lanes[2][WINDOW - 1] = f32::MIN_POSITIVE;
-        assert_eq!(validate_samples(&lanes), Ok(()));
+        assert_eq!(
+            validate_samples(&lanes.each_ref().map(|lane| lane.as_slice())),
+            Ok(())
+        );
         lanes[0][0] = f32::NAN;
-        assert!(validate_samples(&lanes).is_err());
+        assert!(validate_samples(&lanes.each_ref().map(|lane| lane.as_slice())).is_err());
+    }
+
+    #[test]
+    fn a_continuation_requires_the_same_complete_capture_content() {
+        let mut lanes: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0; MAX_WINDOW]);
+        lanes[0][0] = f32::MIN_POSITIVE;
+        lanes[1][PAGE_SAMPLES] = 0.25;
+        lanes[2][MAX_WINDOW - 1] = -0.5;
+        let first = PageRequest {
+            offset: 0,
+            expected_capture_sha256: None,
+        };
+        assert!(first.validate().is_ok());
+        let snapshot = |lanes: &[Vec<f32>; 3], page: &PageRequest| {
+            capture_page(&lanes.each_ref().map(|lane| lane.as_slice()), page)
+        };
+        let result = snapshot(&lanes, &first).unwrap();
+        assert_eq!(result["window_samples"], MAX_WINDOW);
+        assert_eq!(result["page"]["next_offset"], PAGE_SAMPLES);
+        assert_eq!(result["lanes"]["a"].as_array().unwrap().len(), PAGE_SAMPLES);
+        let digest = result["page"]["capture_sha256"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(result.to_string().len() < crate::native_script::request::MAX_RESPONSE_BYTES);
+        let mut continuation = PageRequest {
+            offset: PAGE_SAMPLES,
+            expected_capture_sha256: None,
+        };
+        assert!(continuation.validate().is_err());
+        continuation.expected_capture_sha256 = Some(digest);
+        assert!(continuation.validate().is_ok());
+        let next = snapshot(&lanes, &continuation).unwrap();
+        assert_eq!(next["lanes"]["b"][0], 0.25);
+        let last = PageRequest {
+            offset: MAX_WINDOW - PAGE_SAMPLES,
+            ..continuation
+        };
+        let result = snapshot(&lanes, &last).unwrap();
+        assert_eq!(result["lanes"]["c"][PAGE_SAMPLES - 1], -0.5);
+        assert!(result["page"]["next_offset"].is_null());
+        lanes[1][17] = -0.0;
+        assert!(snapshot(&lanes, &last).is_ok());
+        lanes[0][0] = 0.5;
+        assert_eq!(
+            snapshot(&lanes, &last).unwrap_err(),
+            "Scope capture content changed since the first page"
+        );
     }
 }

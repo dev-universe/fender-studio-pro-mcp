@@ -338,7 +338,7 @@ impl McpServer {
             named::<operation::ScopeHeldCaptureGet>(
                 "scope_held_capture_get",
                 "scopeHeldCaptureGet",
-                "Read an 800-sample completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Returns three owned Float32 lanes from one held snapshot. All-zero arrays are refused because a settings restore can clear samples without clearing the completed flag. The result has no capture timestamp or input-route attribution.",
+                "Read a completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Omit page to read all three lanes of an 800-sample snapshot. Start with page {offset:0} to read 800- or 80000-sample snapshots in pages of up to 2000 samples per lane. Use the returned next_offset and pass the first capture_sha256 as expected_capture_sha256 for each continuation. The digest identifies sample content. A hidden lane can retain earlier samples or clear to zero. All-zero arrays are refused. The result has no capture timestamp or input-route attribution.",
                 false,
             ),
             named::<operation::ScopeSidechainAssignmentRemove>(
@@ -1327,6 +1327,25 @@ mod tests {
         assert!(operation.requires_explicit_document());
         assert!(operation.is_read_only());
         operation.validate().unwrap();
+        assert!(operation.wire().1.get("page").is_none());
+        let mut paged = arguments.clone();
+        for invalid in [
+            json!({"offset": 2000}),
+            json!({"offset": 80000, "expected_capture_sha256": "a".repeat(64)}),
+            json!({"offset": 2000, "expected_capture_sha256": "A".repeat(64)}),
+        ] {
+            paged["page"] = invalid;
+            assert!(
+                Operation::from_parts("scope_held_capture_get", paged.clone())
+                    .unwrap()
+                    .validate()
+                    .is_err()
+            );
+        }
+        paged["page"] = json!({"offset": 2000, "expected_capture_sha256": "a".repeat(64)});
+        let continuation = Operation::from_parts("scope_held_capture_get", paged.clone()).unwrap();
+        continuation.validate().unwrap();
+        assert_eq!(continuation.wire().1["page"], paged["page"]);
         let mut invalid = arguments;
         invalid["expected_instance"] = json!("12345678-1234-1234-1234-123456789abc");
         assert!(

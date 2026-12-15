@@ -1777,7 +1777,9 @@ class Bridge {
                 && !!lease && lease.open === true && sameFixtureContext(lease, current)
                 && lease.fileUrl === current.fileUrl && this.insertGraphTransportStopped();
         };
-        if (!args || Object.keys(args).sort().join(",") !== "expected_instance,scope_channel"
+        const paged = args && Object.prototype.hasOwnProperty.call(args, "page");
+        if (!args || Object.keys(args).sort().join(",") !== (paged
+                ? "expected_instance,page,scope_channel" : "expected_instance,scope_channel")
             || typeof args.scope_channel !== "string" || args.scope_channel.trim().length === 0
             || args.scope_channel.length > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(args.scope_channel)
             || typeof args.expected_instance !== "string") {
@@ -1791,17 +1793,21 @@ class Bridge {
             const scope = component.pluginOf(target);
             if (!scope || scope.error || scope.name !== "Scope" || !leaseCurrent())
                 return fail("The exact Scope insert at slot zero is unavailable");
-            const native = component.nativePluginRequest(scope.device, {
+            const request = {
                 operation: "scope_held_capture_get", expected_instance: args.expected_instance,
-            });
+            };
+            if (paged) request.page = args.page;
+            const native = component.nativePluginRequest(scope.device, request);
             const after = component.pluginOf(target);
             if (!after || after.error || after.device !== scope.device || after.element !== scope.element
                 || this.mixerChannel(args.scope_channel) !== channel || !leaseCurrent())
                 return fail("The Scope or document binding changed during the read");
             if (!native || native.ok !== true) return fail(native && native.error && native.error.message
                 || "The Scope held capture is unavailable");
-            return { scope_channel: args.scope_channel, scope_slot: 0, scope_instance: args.expected_instance,
+            const result = { scope_channel: args.scope_channel, scope_slot: 0, scope_instance: args.expected_instance,
                 source: native.source, window_samples: native.window_samples, lanes: native.lanes };
+            if (paged) result.page = native.page;
+            return result;
         });
     }
 
