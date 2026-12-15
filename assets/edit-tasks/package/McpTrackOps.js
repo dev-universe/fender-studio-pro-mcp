@@ -533,13 +533,8 @@ function mtoSendMatches(label, to) {
 	return parts.length >= 3 && label === parts[parts.length - 1];
 }
 
-function mtoLabels(slots) {
-	var out = [];
-	for (var i = 0; i < (slots || []).length; i++) out.push(slots[i].label);
-	return out;
-}
-
-// Delete the slot at `index` when its label matches; anything else changes nothing.
+// Delete the slot at `index` when its label matches; anything else changes nothing. Studio Pro applies the removal after
+// the task returns, so the bridge's inserts and sends reads show it, not this result.
 function mtoRemoveSlot(context, op, index, folderName, prefix, matches, what) {
 	var c = mtoChannel(context, op.channel);
 	if (c.error) return c;
@@ -551,7 +546,7 @@ function mtoRemoveSlot(context, op, index, folderName, prefix, matches, what) {
 	var remove = mtoFn(target.slot, "findParameter") ? target.slot.findParameter("remove") : null;
 	if (!mtoFn(remove, "setValue")) return { error: "removing a " + what + " is not available" };
 	remove.setValue(1, true);
-	return { channel: op.channel, removed: target.label, remaining: mtoLabels(mtoSlots(c.channel, folderName, prefix)) };
+	return { channel: op.channel, removed: target.label };
 }
 
 // { channel, slot, plugin }: delete the plug-in in that insert slot when its name is plugin.

@@ -63,7 +63,7 @@ test('removeInsert deletes only the named slot when its plug-in matches', () => 
   const { context, labels } = mixerContext();
   const task = editTaskHarness();
   const result = task.run([{ op: 'removeInsert', channel: 'Kik In 2', slot: 1, plugin: 'Compressor' }], context).results[0];
-  assert.deepEqual(result, { op: 'removeInsert', channel: 'Kik In 2', removed: 'Compressor', remaining: ['Pro EQ'], slot: 1 });
+  assert.deepEqual(result, { op: 'removeInsert', channel: 'Kik In 2', removed: 'Compressor', slot: 1 });
   assert.equal(labels('Kik In 2', 'Inserts').length, 1);
   assert.equal(labels('Kik In', 'Inserts').length, 1);
 });
@@ -104,9 +104,9 @@ test('removeSend deletes a send whose destination matches, a sidechain by its ke
   }
   assert.equal(labels('Kik In', 'Sends').length, 2);
   const result = editTaskHarness().run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: sidechain }], context).results[0];
-  assert.deepEqual(result, { op: 'removeSend', channel: 'Kik In', removed: 'Compressor', remaining: ['Room Reverb'], index: 0 });
-  const reverb = editTaskHarness().run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: 'Room Reverb' }], context).results[0];
-  assert.deepEqual(reverb.remaining, []);
+  assert.deepEqual(result, { op: 'removeSend', channel: 'Kik In', removed: 'Compressor', index: 0 });
+  editTaskHarness().run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: 'Room Reverb' }], context);
+  assert.equal(labels('Kik In', 'Sends').length, 0);
   assert.equal(labels('Kik In 2', 'Sends').length, 1);
 });
 

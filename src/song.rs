@@ -83,8 +83,7 @@ pub struct SavedTrack {
     pub mute: bool,
     /// Tempo mode: 0 Don't Follow, 1 Follow, 2 Timestretch.
     pub tempo_follow: Option<u32>,
-    /// For a folder track, the unique IDs of the channels muted on their own when the folder was muted, which
-    /// unmuting the folder leaves muted.
+    /// For a folder track, the channel unique IDs in its saved `muteID` list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mute_ids: Option<Vec<String>>,
     pub active_layer: Option<u32>,
