@@ -50,8 +50,9 @@ command works in the DAW or with physical hardware. See
 [native integration](native/README.md) for ABI and SDK validation requirements.
 
 If GitHub cancels the macOS job before assigning a runner, use **Re-run failed
-jobs** once. The first attempt uses `macos-15` and the second uses `macos-26`.
-Both run the full arm64 native suite under the same required check name.
+jobs**. The first attempt uses `xcode-27` on pull requests and `macos-15` on
+pushes to `main`. The second attempt uses `macos-26`, and later attempts use
+`macos-15`. Each attempt runs the full arm64 native suite.
 
 ## Preserve user data and access guards
 
