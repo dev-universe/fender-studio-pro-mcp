@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_date": "2026-12-15",
+  "updated_date": "2026-12-16",
   "status": "PAUSED_DEC15_SCOPE_PAGES_MERGED_AMPIRE_STEMS_READY",
   "resume_phrase": "진행 재개해",
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
@@ -11,7 +11,15 @@
     "last_partial_scope_trial": "R652",
     "last_verified_serum_trial": "R638",
     "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371, 374],
-    "open_pull_requests": [],
+    "open_pull_requests": [375],
+    "saved_tracks_pr375": {
+      "head": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
+      "run": 49569521221,
+      "core": "success",
+      "native": "cancelled_runner_unassigned_twice",
+      "runner_probe_branch": "trial/macos-runner-allocation-375",
+      "runner_probe_local_only": true
+    },
     "scope_held_capture_check": {
       "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
       "run": 49469889070,

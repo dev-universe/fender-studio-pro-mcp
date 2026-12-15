@@ -89,3 +89,10 @@ Scope 공개 워크트리에서 초기 기본 Rust 실행이 만든 재생성 �
 
 - 다음 Ampire R659는 [R539의 Black Panel 스템](https://github.com/dev-universe/fender-studio-pro-mcp/blob/main/docs/evidence/2026-11-26-ampire-global-alias-stems.md)과 R647의 FAT 상태 읽기 근거를 함께 사용한다. 슬롯 2 FAT의 활성 readback과 48 kHz PCM24 스테레오 1,152,000프레임의 합성 입력을 대조하고 보호곡·입력 지문을 보존했다. 전역 Volume/Pitch와 FAT 전용 Volume, 반복 기준, 출력 감쇠를 각각 렌더링해 비교하는 일이 남았다. R539의 Black Panel 음향 결과를 FAT에 적용하지 않는다.
 - #374 검증 바이너리, 패키지, 디버그 기호, 원격 브랜치와 R654·R655·R657·R658 자료를 보존했다. 검사 스크립트가 배정한 체크아웃의 절대 경로를 확인하므로 체크아웃은 남기고 빌드 캐시에서 2,168,432 KiB를 확보했다. 이번 단위 셋의 같은 볼륨 확보량 합계는 5,266,468 KiB다. Studio Pro와 MCP owner는 종료했고 정상 관리 설치를 확인했다. 열린 PR이 없으며 Volt 276과 Keystation 88은 OS 열거에 없다. 설치된 Serum 2 2.1.5 번들은 임시 서명이었으며 공식 활성화는 확인되지 않았다. 잔여 13건은 소프트웨어 7건, 장비 의존 4건, Serum 2건이다. 지정된 종료 시각은 없다.
+
+## 12월 16일 #375와 호스팅 러너
+
+- [#375](https://github.com/dev-universe/fender-studio-pro-mcp/pull/375)는 저장 곡의 이벤트 시작 단위, 미디어, 편집 그룹, Send와 트랙 상태 읽기, 그리고 인서트·Send 제거와 폴더 이동을 추가한다. 수정본 `05eec632`는 Send 슬롯 자체의 전체 목적지가 일치할 때만 삭제하고, 확인되지 않은 폴더 이동은 오류를 반환한다. 미디어 풀을 읽을 수 없으면 경고를 남기고 기존 트랙과 믹서를 반환한다.
+- Studio Pro 8.1.1 빌드 113103에서 잘못된 사이드체인 목적지를 두 번 거부했다. 실제 사이드체인과 새 프로세스에서 재개한 일반 FX Send는 각각 제거와 Undo 한 번으로 복원했다. 따로 만든 일반 Send를 생성한 세션에서 바로 제거한 경우에는 호스트가 Undo 0회를 보고했다. 두 트랙의 폴더 순서는 별도 조회로 대조했다. 보호곡과 정상 설치를 확인했다. 로컬 Rust 296개, JS 474개, Python 560개, 네이티브 518개와 패키징 통과. 검증 파일을 보존하고 재생성 캐시에서 2,329,984 KiB를 확보했다.
+- #375의 워크플로는 `main`과 같은 `macos-15`를 요청한다. `49569521221`의 호스팅 검사 두 번은 코어를 통과했고, macOS는 각각 약 15분 후 러너 미배정으로 취소됐다. 두 잡은 러너 ID 0, 실행 단계 0이다. 같은 `macos-15`로 #374와 그 병합 뒤 main 검사도 통과했다. 과거 `macos-26` 시험도 러너 미배정 취소 한 건과 통과 한 건이 있었다. [첫 시도](https://github.com/dev-universe/fender-studio-pro-mcp/actions/runs/49569521221/job/152631409284) · [재시도](https://github.com/dev-universe/fender-studio-pro-mcp/actions/runs/49569521221/job/152643735671)
+- 두 라벨의 현재 배정 여부를 비교하는 임시 브랜치 `trial/macos-runner-allocation-375`와 커밋 `b49ab7c`는 로컬에 보존했다. GitHub가 현재 OAuth 자격의 `workflow` 범위 부족으로 워크플로 파일 업로드를 거절해 원격 브랜치와 실행이 생성되지 않았다. #375는 열린 상태이며 작성자 멘션은 병합 뒤에 보낸다. 해당 검사를 재개할 때 PR 최신 헤드와 `main`을 대조한다. Ampire R659 입력과 고정 대기열은 앞 절 기준을 따른다.
