@@ -2284,6 +2284,7 @@ mod tests {
                 "inserts",
                 "sends",
                 "scopeSidechainAssignmentGet",
+                "scopeHeldCaptureGet",
                 "pluginParams",
                 "pluginMultiChildParameters",
                 "pluginChoices",

@@ -8,6 +8,7 @@ const request = { operation: 'scope_sidechain_assignment_get', expected_instance
 const sendId = '34567812-3456-2345-1234-123456789ABD';
 const remove = { ...request, operation: 'scope_sidechain_assignment_remove', expected_send: sendId };
 const create = { ...request, operation: 'scope_sidechain_assignment_create' };
+const held = { ...request, operation: 'scope_held_capture_get' };
 const instance = { object_uid: expected, class_uid: '36322412-AD90-4EE0-B63C-37929566B081', native_class: 'AudioEffect' };
 
 function harness() {
@@ -18,6 +19,8 @@ function harness() {
   let removalCapability = 'recorded_scope_send_remove_v1';
   let removalReply;
   let creationCapability = 'recorded_scope_send_create_v1';
+  let heldCapability = 'held_800_v1';
+  let heldLength = 800;
   let createdSend = sendId;
   let onRequest = () => {};
   let replyInstance = instance;
@@ -25,11 +28,15 @@ function harness() {
     capabilities: () => JSON.stringify({ ok: true, api: 'fender-mcp-native-v1',
       scope_sidechain_assignment_api: capability,
       scope_sidechain_assignment_remove_api: removalCapability,
-      scope_sidechain_assignment_create_api: creationCapability }),
+      scope_sidechain_assignment_create_api: creationCapability,
+      scope_held_capture_api: heldCapability }),
     request(...args) {
       onRequest();
       calls.push(args);
       const operation = JSON.parse(args[1]).operation;
+      if (operation === held.operation)
+        return JSON.stringify({ ok: true, outcome: 'observed', instance: replyInstance, source: 'held_scope_dsp',
+          window_samples: 800, lanes: { a: Array(heldLength).fill(0.25), b: Array(800).fill(0), c: Array(800).fill(0) } });
       if (operation === create.operation)
         return JSON.stringify({ ok: true, operation, outcome: 'applied_unverified',
           recorded: true, created_send: createdSend, instance: replyInstance });
@@ -50,12 +57,36 @@ function harness() {
   return { controls, calls,
     setRemovalCapability: next => { removalCapability = next; }, setRemovalReply: next => { removalReply = next; },
     setCreationCapability: next => { creationCapability = next; }, setCreatedSend: next => { createdSend = next; },
+    setHeldCapability: next => { heldCapability = next; }, setHeldLength: next => { heldLength = next; },
     setCapability: next => { capability = next; },
     setInstance: next => { replyInstance = next; }, startPlayback: () => { playerStopped = false; },
     changeDocumentOnRequest: () => { onRequest = () => { controls.component.bridge.context = () => ({
       ...active, document: 'scratch:2',
     }); }; } };
 }
+
+test('Scope held capture needs stopped transport and its advertised native capability', () => {
+  const h = harness();
+  const device = {};
+  h.setHeldCapability(undefined);
+  assert.equal(h.controls.request(device, held).ok, false);
+  h.setHeldCapability('held_800_v1');
+  h.startPlayback();
+  assert.equal(h.controls.request(device, held).ok, false);
+  assert.deepEqual(h.calls, []);
+});
+
+test('Scope held capture binds the reply to the exact instance and three full lanes', () => {
+  const h = harness();
+  const device = {};
+  assert.equal(h.controls.request(device, held).lanes.a.length, 800);
+  assert.deepEqual(h.calls, [[device, JSON.stringify(held)]]);
+  h.setHeldLength(799);
+  assert.equal(h.controls.request(device, held).ok, false);
+  h.setHeldLength(800);
+  h.changeDocumentOnRequest();
+  assert.equal(h.controls.request(device, held).ok, false);
+});
 
 test('Scope assignment sends the exact source as the only auxiliary native object', () => {
   const h = harness();

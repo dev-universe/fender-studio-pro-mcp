@@ -14,6 +14,8 @@ use ownership::GraphOwnership;
 pub(super) mod cv_ports;
 #[path = "node_inspect/impact_outputs.rs"]
 mod impact_outputs;
+#[path = "node_inspect/scope_capture.rs"]
+pub(super) mod scope_capture;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
