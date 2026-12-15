@@ -54,7 +54,8 @@ The tool refuses an
 unfinished hold, an unsupported window or layout, a busy mixer lock, and
 all-zero sample arrays. A Scope settings restore can clear the arrays while
 leaving the Oneshot marked complete.
-[Live held-capture verification](evidence/2026-12-15-scope-held-capture.md)
+[Live 800-sample verification](evidence/2026-12-15-scope-held-capture.md)
+· [Live paged capture verification](evidence/2026-12-15-scope-held-capture-pages.md)
 
 ## Move, insert or remove a node
 
