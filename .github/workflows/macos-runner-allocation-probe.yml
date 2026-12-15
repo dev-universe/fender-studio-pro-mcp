@@ -1,0 +1,23 @@
+name: macOS runner allocation probe
+
+on:
+  push:
+    branches: [trial/macos-runner-allocation-375]
+
+permissions: {}
+
+jobs:
+  allocation:
+    name: Allocation probe (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 2
+    steps:
+      - name: Confirm a macOS arm64 runner was assigned
+        run: |
+          uname -sm
+          sw_vers
+          test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
