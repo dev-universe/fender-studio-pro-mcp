@@ -449,6 +449,135 @@ mtoOps.moveTrack = function (context, op) {
 	return { track: op.track, order: order };
 };
 
+// The folder track that directly holds a track, or null at the top level.
+function mtoParent(root, track) {
+	return track && track.parentFolderID && mtoFn(root, "findFolderTrack") ? root.findFolderTrack(track.parentFolderID) : null;
+}
+
+// A folder's own tracks and folders, in the order the folder numbers them.
+function mtoChildren(context, folder) {
+	var root = context.functions.root, out = [];
+	if (!mtoFn(folder, "getTrackIndex")) return null;
+	var all = mtoAllTracks(context);
+	for (var i = 0; i < all.length; i++) if (mtoParent(root, all[i]) === folder) out.push(all[i]);
+	out.sort(function (a, b) { return folder.getTrackIndex(a) - folder.getTrackIndex(b); });
+	return out;
+}
+
+function mtoNames(list) {
+	var out = [];
+	for (var i = 0; i < list.length; i++) out.push(String(list[i].name));
+	return out;
+}
+
+// { track, folder, index }: move a track or folder, with what it holds, to that position among the folder's own
+// tracks, with the moveToFolder(folder, track, index) that Studio Pro's own track scripts use. Moving into a folder
+// may route the track, as the folder op does.
+mtoOps.moveToFolder = function (context, op) {
+	if (Object.keys(op).sort().join(",") !== "folder,index,op,track") return { error: "moveToFolder takes exactly track, folder and index" };
+	if (typeof op.index !== "number" || op.index % 1 !== 0 || op.index < 0) return { error: "index must be a whole number from 0" };
+	var f = context.functions;
+	var root = f ? f.root : null;
+	if (!mtoFn(f, "moveToFolder") || !mtoFn(root, "findFolderTrack")) return { error: "moving tracks into a folder is not available" };
+	var t = mtoTrack(context, op.track);
+	if (t.error) return t;
+	var holder = mtoTrack(context, op.folder);
+	if (holder.error) return holder;
+	if (!holder.track.isFolder) return { error: op.folder + " is not a folder" };
+	for (var up = holder.track; up; up = mtoParent(root, up)) {
+		if (up === t.track) return { error: "a folder cannot move into itself or a folder inside it" };
+	}
+	var children = mtoChildren(context, holder.track);
+	if (!children) return { error: "the folder's track positions are not available" };
+	var others = children.length - (children.indexOf(t.track) >= 0 ? 1 : 0);
+	if (op.index > others) return { error: op.folder + " has " + others + " other tracks, so index " + op.index + " is past its end" };
+	var folders = context.editor && context.editor.model ? context.editor.model.folders : null;
+	if (folders && mtoFn(folders, "isExpanded") && mtoFn(folders, "toggleExpand") && !folders.isExpanded(holder.track)) folders.toggleExpand(holder.track);
+	var previousImmediate = f.executeImmediately;
+	var after;
+	try {
+		f.executeImmediately = true;
+		f.moveToFolder(holder.track, t.track, op.index);
+		after = mtoChildren(context, holder.track);
+	} catch (_) {
+		return { error: "Studio Pro could not confirm the folder move. Inspect the track order before retrying." };
+	} finally {
+		f.executeImmediately = previousImmediate;
+	}
+	if (!after || after.indexOf(t.track) !== op.index) {
+		return { error: "Studio Pro did not confirm the requested folder position. Inspect the track order before retrying." };
+	}
+	return { track: op.track, folder: op.folder, index: op.index, order: mtoNames(after) };
+};
+
+// ---- removing inserts and sends -------------------------------------------------------
+//
+// Seen on Studio Pro 8 (probed 2026-12-14): a channel's Inserts and Sends folders hold their slots under the names the
+// saved Song gives them (FX01, FX02… and Send01, Send02…), taken here in that order, which numbers them as the bridge's
+// inserts and sends reads do. A slot's Device is named after its plug-in, or for a send after its destination
+// channel, or for a sidechain send after the keyed plug-in alone. Each slot has a remove parameter, as the Console's
+// slot menu offers, and no remove method.
+
+function mtoSlots(channel, folderName, prefix) {
+	var folder = mtoFn(channel, "find") ? channel.find(folderName) : null;
+	if (!mtoFn(folder, "find")) return null;
+	var out = [];
+	for (var i = 1; i <= 16; i++) {
+		var slot = folder.find(prefix + (i < 10 ? "0" : "") + i);
+		if (slot) out.push(slot);
+	}
+	return out;
+}
+
+function mtoDeviceName(slot) {
+	var device = mtoFn(slot, "find") ? slot.find("Device") : null;
+	return device && typeof device.name === "string" ? device.name : null;
+}
+
+// A sidechain Device name omits the destination channel.
+function mtoSendDestination(slot) {
+	var port = mtoFn(slot, "findParameter") ? slot.findParameter("port") : null;
+	var label = port && port.string;
+	return typeof label === "string" && label.trim() ? label : null;
+}
+
+// The host applies removal after the task returns. Read inserts or sends to confirm it.
+function mtoRemoveSlot(context, op, index, folderName, prefix, readLabel, expected, what) {
+	var c = mtoChannel(context, op.channel);
+	if (c.error) return c;
+	var slots = mtoSlots(c.channel, folderName, prefix);
+	if (!slots) return { error: op.channel + " has no " + what + "s" };
+	var target = slots[index];
+	if (!target) return { error: "no " + what + " " + index + " on " + op.channel + " (there are " + slots.length + ")" };
+	var label = readLabel(target);
+	if (label === null) return { error: "the " + what + " label is unavailable" };
+	if (label !== expected) return { error: what + " " + index + " on " + op.channel + " is " + label + ", which does not match" };
+	var remove = mtoFn(target, "findParameter") ? target.findParameter("remove") : null;
+	if (!mtoFn(remove, "setValue")) return { error: "removing a " + what + " is not available" };
+	remove.setValue(1, true);
+	return { channel: op.channel, removed: label };
+}
+
+// { channel, slot, plugin }: delete the plug-in in that insert slot when its name is plugin.
+mtoOps.removeInsert = function (context, op) {
+	if (Object.keys(op).sort().join(",") !== "channel,op,plugin,slot") return { error: "removeInsert takes exactly channel, slot and plugin" };
+	if (typeof op.slot !== "number" || op.slot % 1 !== 0 || op.slot < 0 || op.slot > 15) return { error: "slot must be a whole number from 0 to 15" };
+	if (typeof op.plugin !== "string" || !op.plugin) return { error: "plugin is required" };
+	var result = mtoRemoveSlot(context, op, op.slot, "Inserts", "FX", mtoDeviceName, op.plugin, "insert");
+	if (!result.error) result.slot = op.slot;
+	return result;
+};
+
+// { channel, index, to }: delete that send when its destination is to, as the sends read shows it.
+mtoOps.removeSend = function (context, op) {
+	if (Object.keys(op).sort().join(",") !== "channel,index,op,to") return { error: "removeSend takes exactly channel, index and to" };
+	if (typeof op.index !== "number" || op.index % 1 !== 0 || op.index < 0 || op.index > 7) return { error: "index must be a whole number from 0 to 7" };
+	if (typeof op.to !== "string" || !op.to) return { error: "to is required" };
+	var result = mtoRemoveSlot(context, op, op.index, "Sends", "Send", mtoSendDestination, op.to, "send");
+	if (!result.error) result.index = op.index;
+	return result;
+};
+
 // ---- events -------------------------------------------------------------------------
 
 mtoOps.events = function (context, op) {

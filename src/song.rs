@@ -37,6 +37,8 @@ pub struct SavedSong {
     pub tracks: Vec<SavedTrack>,
     pub mixer: Vec<SavedChannel>,
     pub plugins: Vec<SavedPlugin>,
+    pub media: Vec<SavedMedia>,
+    pub edit_groups: Vec<SavedEditGroup>,
     pub transport: BTreeMap<String, Value>,
     pub transport_time_unit: String,
     pub notes: Option<String>,
@@ -74,7 +76,16 @@ pub struct SavedTrack {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi_destination: Option<SavedMidiDestination>,
+    /// IDs of the edit groups the track belongs to.
+    pub groups: Vec<String>,
     pub hidden: bool,
+    /// The track's own mute, which a muted folder sets on every track inside it.
+    pub mute: bool,
+    /// Tempo mode: 0 Don't Follow, 1 Follow, 2 Timestretch.
+    pub tempo_follow: Option<u32>,
+    /// For a folder track, the channel unique IDs in its saved `muteID` list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mute_ids: Option<Vec<String>>,
     pub active_layer: Option<u32>,
     pub layers: Vec<SavedLayer>,
     pub events: Vec<SavedEvent>,
@@ -94,10 +105,45 @@ pub struct SavedEvent {
     pub name: String,
     pub start: f64,
     pub length: Option<f64>,
+    /// Unit of `length`, from the event's own `timeFormat`.
     pub time_unit: String,
+    /// Unit of `start`, which Studio Pro stores in the track's `timeFormat`.
+    pub start_time_unit: String,
     pub clip_id: Option<String>,
     pub muted: bool,
     pub attributes: BTreeMap<String, String>,
+    pub children: Vec<SavedEventChild>,
+}
+
+/// A direct child element of a saved event, such as its `volumeCurve`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedEventChild {
+    pub element: String,
+    pub id: Option<String>,
+    /// Attributes other than `x:id`.
+    pub attributes: BTreeMap<String, String>,
+    pub children: usize,
+}
+
+/// A clip in `Song/mediapool.xml`, which events name by `clip_id`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedMedia {
+    pub media_id: String,
+    pub kind: String,
+    pub url: Option<String>,
+    pub frame_count: Option<u64>,
+    pub sample_rate: Option<f64>,
+    pub channels: Option<u32>,
+    pub bit_depth: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedEditGroup {
+    pub id: String,
+    pub title: String,
+    pub active: bool,
+    /// Linked properties as four-character codes, such as `volu`.
+    pub linked: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,6 +163,23 @@ pub struct SavedChannel {
     pub solo: bool,
     pub output: Option<String>,
     pub automation_mode: Option<u32>,
+    pub sends: Vec<SavedSend>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SavedSend {
+    /// Position among the channel's sends, from 0, as the live sends read numbers them.
+    pub index: u32,
+    /// The destination's saved label, such as `Room Reverb` or `Bass DI · Inserts · Compressor/SC`.
+    pub to: Option<String>,
+    /// Unique ID of the destination channel, or of the plug-in instance a sidechain send keys.
+    pub destination_id: Option<String>,
+    /// The destination's input, such as `Input` or a sidechain's `AudioInput01`.
+    pub destination_input: Option<String>,
+    pub prefader: bool,
+    /// A muted send.
+    pub bypass: bool,
+    pub level: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -270,6 +333,7 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
         .map_err(|_| "notes.txt is not UTF-8")?;
     let mut mixer = Vec::new();
     let mut plugins = Vec::new();
+    let mut edit_groups = Vec::new();
     let mut synth_folder = None;
     let mut music_track_device = None;
     let device_entries: Vec<_> = archive
@@ -288,6 +352,8 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
                 synth_folder = Some(doc);
             } else if entry == "Devices/musictrackdevice.xml" {
                 music_track_device = Some(doc);
+            } else if entry == "Devices/editgroupmanager.xml" {
+                edit_groups = read_edit_groups(&doc);
             }
         }
     }
@@ -327,6 +393,12 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
             }
         }
     }
+    let mut media = Vec::new();
+    match archive.xml("Song/mediapool.xml") {
+        Ok(Some(pool)) => read_media(&pool, &mut media),
+        Ok(None) => {}
+        Err(reason) => warnings.push(format!("The media pool was skipped. {reason}")),
+    }
     let unsupported_entries = archive
         .names
         .iter()
@@ -346,7 +418,7 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
         sample_rate: metadata.get("Media:SampleRate").and_then(|s| finite_number(s)),
         bit_depth: metadata.get("Media:BitDepth").and_then(|s| s.parse().ok()),
         length_seconds: metadata.get("Media:Length").and_then(|s| finite_number(s)).or_else(|| number(root, "length")),
-        tempo, time_signatures, tracks, mixer, plugins, transport,
+        tempo, time_signatures, tracks, mixer, plugins, media, edit_groups, transport,
         transport_time_unit: "seconds".into(), notes, unsupported_entries, warnings,
         limitations: vec![
             "This is the last saved document, not live DAW state".into(),
@@ -454,9 +526,26 @@ fn read_track(node: &XmlNode) -> SavedTrack {
         parent_folder: node.attr("parentFolder").map(str::to_owned),
         color: node.attr("color").map(str::to_owned),
         midi_destination: None,
+        groups: node
+            .attr("groups")
+            .unwrap_or("")
+            .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .collect(),
         hidden: node
             .child_id("attributes")
             .is_some_and(|n| n.attr("hidden") == Some("1")),
+        mute: node.attr("mute") == Some("1"),
+        tempo_follow: unsigned(node, "tempoFollow"),
+        mute_ids: (node.name == "FolderTrack").then(|| {
+            node.child_id("muteID")
+                .into_iter()
+                .flat_map(|n| &n.children)
+                .filter_map(|n| n.attr("uid"))
+                .map(str::to_owned)
+                .collect()
+        }),
         active_layer,
         layers,
         events,
@@ -476,15 +565,91 @@ fn read_events(node: &XmlNode, inherited_format: &str) -> Vec<SavedEvent> {
                 start: number(child, "start").unwrap_or(0.0),
                 length: number(child, "length"),
                 time_unit: time_unit(format).into(),
+                start_time_unit: time_unit(inherited_format).into(),
                 clip_id: child.attr("clipID").map(str::to_owned),
                 muted: child.attr("mute") == Some("1"),
                 attributes: child.attrs.clone(),
+                children: child.children.iter().map(event_child).collect(),
             });
         } else if child.attr("x:id") == Some("Events") || child.name == "List" {
             events.extend(read_events(child, inherited_format));
         }
     }
     events
+}
+
+fn event_child(node: &XmlNode) -> SavedEventChild {
+    SavedEventChild {
+        element: node.name.clone(),
+        id: node.attr("x:id").map(str::to_owned),
+        attributes: node
+            .attrs
+            .iter()
+            .filter(|(key, _)| *key != "x:id")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+        children: node.children.len(),
+    }
+}
+
+fn read_media(node: &XmlNode, output: &mut Vec<SavedMedia>) {
+    if let Some(media_id) = node.attr("mediaID") {
+        let format = node.child_id("format");
+        output.push(SavedMedia {
+            media_id: media_id.into(),
+            kind: node.name.clone(),
+            url: node
+                .child_id("path")
+                .and_then(|n| n.attr("url"))
+                .map(str::to_owned),
+            frame_count: format.and_then(|n| n.attr("frameCount")?.parse().ok()),
+            sample_rate: format.and_then(|n| number(n, "sampleRate")),
+            channels: format.and_then(|n| unsigned(n, "numChannels")),
+            bit_depth: format.and_then(|n| unsigned(n, "bitDepth")),
+        });
+    }
+    for child in &node.children {
+        read_media(child, output);
+    }
+}
+
+fn read_edit_groups(node: &XmlNode) -> Vec<SavedEditGroup> {
+    node.descendant_id("items")
+        .into_iter()
+        .flat_map(|n| &n.children)
+        .filter(|n| n.name == "EditGroup")
+        .map(|group| SavedEditGroup {
+            id: group.attr("id").unwrap_or("").into(),
+            title: group.attr("title").unwrap_or("").into(),
+            active: group.attr("active") == Some("1"),
+            linked: group
+                .child_id("linked")
+                .into_iter()
+                .flat_map(|n| &n.children)
+                .filter_map(|n| n.attr("value"))
+                .map(four_char_code)
+                .collect(),
+        })
+        .collect()
+}
+
+/// A saved 32-bit property code such as 1987013749 as its four characters, `volu`, or as given when it is not one.
+fn four_char_code(value: &str) -> String {
+    let bytes = value
+        .parse::<i64>()
+        .ok()
+        .and_then(|n| {
+            u32::try_from(n)
+                .ok()
+                .or_else(|| i32::try_from(n).ok().map(|n| n as u32))
+        })
+        .map(u32::to_be_bytes);
+    match bytes {
+        Some(bytes) if bytes.iter().all(u8::is_ascii_graphic) => {
+            bytes.iter().map(|&b| char::from(b)).collect()
+        }
+        _ => value.into(),
+    }
 }
 
 fn time_unit(format: &str) -> &str {
@@ -543,11 +708,43 @@ fn read_channels(
             automation_mode: node
                 .child_id("Automation")
                 .and_then(|n| unsigned(n, "mode")),
+            sends: read_sends(node),
         });
     }
     for child in &node.children {
         read_channels(child, group, output, warnings);
     }
+}
+
+fn read_sends(channel: &XmlNode) -> Vec<SavedSend> {
+    channel
+        .child_id("Sends")
+        .into_iter()
+        .flat_map(|n| &n.children)
+        .filter(|n| {
+            n.attr("x:id").is_none() && n.attr("name").is_some_and(|name| name.starts_with("Send"))
+        })
+        .enumerate()
+        .map(|(index, send)| {
+            let destination = send.child_id("destination");
+            let object = destination.and_then(|n| n.attr("objectID"));
+            let (id, input) = match object.and_then(|o| o.rsplit_once('/')) {
+                Some((id, input)) => (Some(id.to_owned()), Some(input.to_owned())),
+                None => (object.map(str::to_owned), None),
+            };
+            SavedSend {
+                index: index as u32,
+                to: destination
+                    .and_then(|n| n.attr("friendlyName"))
+                    .map(str::to_owned),
+                destination_id: id,
+                destination_input: input,
+                prefader: send.attr("prefader") == Some("1"),
+                bypass: send.attr("bypass") == Some("1"),
+                level: number(send, "level"),
+            }
+        })
+        .collect()
 }
 
 fn scan_plugins(
@@ -843,6 +1040,51 @@ mod tests {
     }
 
     #[test]
+    fn reads_sends_track_mute_tempo_mode_folder_mute_ids_and_two_groups() {
+        let song = r#"<Song><Attributes x:id="Root"><List x:id="Tracks">
+            <FolderTrack name="Archive" trackID="folder-a" mute="1"><List x:id="muteID"><UID uid="{CH-B}"/></List></FolderTrack>
+            <FolderTrack name="Open" trackID="folder-b"/>
+            <MediaTrack name="Kick" mediaType="Audio" trackID="track-a" parentFolder="folder-a" tempoFollow="2" mute="1" groups="group1;group2"/>
+            <MediaTrack name="Click" mediaType="Audio" trackID="track-b" tempoFollow="0"/>
+            </List></Attributes></Song>"#;
+        let mixer = r#"<AudioMixer><AudioTrackChannel label="Kick"><Attributes x:id="Sends">
+            <Attributes x:id="Presets" pname="default"/>
+            <Attributes name="Send01" bypass="1" prefader="0" level="1"><Connection x:id="destination" objectID="{PLUG}/AudioInput01" friendlyName="Bass · Inserts · Compressor/SC"/></Attributes>
+            <Attributes name="Send02" bypass="0" prefader="1" level="0.5"><Connection x:id="destination" objectID="{FX-A}/Input" friendlyName="Room Reverb"/></Attributes>
+            </Attributes></AudioTrackChannel><AudioTrackChannel label="Click"/></AudioMixer>"#;
+        let file = write_archive(&[("Song/song.xml", song), ("Devices/audiomixer.xml", mixer)]);
+        let saved = serde_json::to_value(read_song(file.path()).unwrap()).unwrap();
+        let tracks = &saved["tracks"];
+        assert_eq!(
+            (&tracks[0]["mute"], &tracks[0]["mute_ids"]),
+            (&json!(true), &json!(["{CH-B}"]))
+        );
+        assert_eq!(
+            (&tracks[1]["mute"], &tracks[1]["mute_ids"]),
+            (&json!(false), &json!([]))
+        );
+        assert_eq!(
+            (&tracks[2]["mute"], &tracks[2]["tempo_follow"]),
+            (&json!(true), &json!(2))
+        );
+        assert_eq!(
+            (&tracks[3]["tempo_follow"], tracks[3].get("mute_ids")),
+            (&json!(0), None)
+        );
+        assert_eq!(tracks[0]["tempo_follow"], Value::Null);
+        assert_eq!(
+            saved["mixer"][0]["sends"],
+            json!([
+                {"index":0, "to":"Bass · Inserts · Compressor/SC", "destination_id":"{PLUG}", "destination_input":"AudioInput01",
+                 "prefader":false, "bypass":true, "level":1.0},
+                {"index":1, "to":"Room Reverb", "destination_id":"{FX-A}", "destination_input":"Input",
+                 "prefader":true, "bypass":false, "level":0.5},
+            ])
+        );
+        assert_eq!(saved["mixer"][1]["sends"], json!([]));
+    }
+
+    #[test]
     fn reads_saved_splitter_successors_and_binds_the_device_by_slot_id() {
         let uid = |n| uuid::Uuid::from_u128(n).to_string();
         let (outer, inner, merge, device, slot) = (uid(1), uid(2), uid(3), uid(4), uid(5));
@@ -1069,6 +1311,25 @@ mod tests {
     }
 
     #[test]
+    fn keeps_saved_tracks_and_mixer_when_the_optional_media_pool_is_unreadable() {
+        let mixer = r#"<AudioMixer><AudioTrackChannel label="Keys"/></AudioMixer>"#;
+        let file = write_archive(&[
+            ("Song/song.xml", SONG),
+            ("Song/mediapool.xml", "<MediaPool>"),
+            ("Devices/audiomixer.xml", mixer),
+        ]);
+        let song = read_song(file.path()).unwrap();
+        assert_eq!(song.tracks[0].name, "Keys");
+        assert_eq!(song.mixer[0].label, "Keys");
+        assert!(song.media.is_empty());
+        assert!(
+            song.warnings
+                .iter()
+                .any(|warning| warning.contains("Song/mediapool.xml"))
+        );
+    }
+
+    #[test]
     fn reads_folder_membership_and_track_colour() {
         let tracks = r#"<FolderTrack name="Vocals" trackID="folder-a" color="FFFF2A94"/><MediaTrack name="Lead Vocal" mediaType="Audio" trackID="track-b" parentFolder="folder-a" color="FF2AB04A"><UID x:id="channelID" uid="channel-b"/></MediaTrack>"#;
         let song = SONG.replace(
@@ -1097,5 +1358,53 @@ mod tests {
             summary(&tracks[2]),
             (json!("Keys"), Value::Null, Value::Null)
         );
+    }
+
+    #[test]
+    fn reads_media_pool_event_detail_and_edit_groups() {
+        let track = r#"<MediaTrack name="OH L" mediaType="Audio" trackID="track-b" timeFormat="2" groups="group1" group="OH Pair"><List x:id="Events"><AudioEvent clipID="{clip-b}" start="4" timeFormat="0" length="30.37" name="OH L"><Attributes x:id="volumeCurve" level="0.865964" fadeIn.length="0.5"/></AudioEvent></List></MediaTrack>"#;
+        let song = SONG.replace(
+            r#"<List x:id="Tracks">"#,
+            &format!(r#"<List x:id="Tracks">{track}"#),
+        );
+        let pool = r#"<MediaPool><Attributes x:id="rootFolder"><MediaFolder name="Audio"><AudioClip mediaID="{clip-b}" useCount="1"><Url x:id="path" type="1" url="file:///Media/OH%20L.wav"/><Attributes x:id="format" frameCount="1339317" sampleRate="44100" numChannels="1" bitDepth="24"/></AudioClip></MediaFolder></Attributes></MediaPool>"#;
+        let groups = r#"<EditGroupManager groupsSuspended="0"><Attributes x:id="groups" count="1"><List x:id="items"><EditGroup id="group1" title="OH Pair" active="1"><List x:id="linked"><Data value="1162103124"/><Data value="1987013749"/><Data value="-1"/></List></EditGroup></List></Attributes></EditGroupManager>"#;
+        let file = write_archive(&[
+            ("Song/song.xml", &song),
+            ("Song/mediapool.xml", pool),
+            ("Devices/editgroupmanager.xml", groups),
+        ]);
+        let song = serde_json::to_value(read_song(file.path()).unwrap()).unwrap();
+        assert_eq!(
+            song["media"],
+            json!([{
+                "media_id": "{clip-b}", "kind": "AudioClip", "url": "file:///Media/OH%20L.wav",
+                "frame_count": 1339317, "sample_rate": 44100.0, "channels": 1, "bit_depth": 24,
+            }])
+        );
+        assert_eq!(
+            song["edit_groups"],
+            json!([{"id": "group1", "title": "OH Pair", "active": true, "linked": ["EDIT", "volu", "-1"]}])
+        );
+        let (oh, keys) = (&song["tracks"][0], &song["tracks"][1]);
+        assert_eq!(oh["groups"], json!(["group1"]));
+        assert_eq!(keys["groups"], json!([]));
+        let event = &oh["events"][0];
+        assert_eq!(
+            (
+                &event["start"],
+                &event["start_time_unit"],
+                &event["time_unit"]
+            ),
+            (&json!(4.0), &json!("quarter_note_beats"), &json!("seconds"))
+        );
+        assert_eq!(
+            event["children"],
+            json!([{
+                "element": "Attributes", "id": "volumeCurve", "children": 0,
+                "attributes": {"level": "0.865964", "fadeIn.length": "0.5"},
+            }])
+        );
+        assert_eq!(keys["events"][0]["children"], json!([]));
     }
 }
