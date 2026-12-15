@@ -49,6 +49,11 @@ requests and pushes to `main`. Native tests use mocks. CI does not prove that a
 command works in the DAW or with physical hardware. See
 [native integration](native/README.md) for ABI and SDK validation requirements.
 
+If GitHub cancels the macOS job before assigning a runner, use **Re-run failed
+jobs**. The first attempt uses `xcode-27` on pull requests and `macos-15` on
+pushes to `main`. The second attempt uses `macos-26`, and later attempts use
+`macos-15`. Each attempt runs the full arm64 native suite.
+
 ## Preserve user data and access guards
 
 Keep the MCP server in native Rust. JavaScript belongs in the embedded DAW
