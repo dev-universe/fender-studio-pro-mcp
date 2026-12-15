@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "updated_date": "2026-12-15",
-  "status": "PAUSED_DEC15_SCOPE_RUNNER_CAPACITY",
+  "status": "ACTIVE_DEC15_SCOPE_PAGED_CAPTURE",
   "resume_phrase": "진행 재개해",
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "60abd9b1e4a6a1efdbec4be79d119e415a2fc81f",
-    "last_verified_scope_trial": "R649",
-    "last_partial_scope_trial": "R648",
+    "main_at_checkpoint": "8fe54fda5e7f1f763d9cbdd49252b1be3d263ff9",
+    "last_verified_scope_trial": "R653",
+    "last_partial_scope_trial": "R652",
     "last_verified_serum_trial": "R638",
-    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373],
-    "open_pull_requests": [371],
-    "scope_pending_check": {
-      "head": "561dad7727465514bb878c16ad41655d232457a7",
-      "run": 49356898979,
-      "attempt": 2,
+    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371],
+    "open_pull_requests": [],
+    "scope_held_capture_check": {
+      "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
+      "run": 49469889070,
       "core": "success",
-      "native": "cancelled_runner_capacity"
+      "native": "success"
     },
     "last_verified_ampire_trial": "R647",
     "remaining_builtin_units": 11,
@@ -26,7 +25,7 @@
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Retry only the cancelled macOS check for Scope #371 exact head 561dad77 when hosted runner capacity is available, or refresh both checks if main has advanced. Merge only after both required checks pass on the exact current head and main. R649 refused cleared samples after restoring identical settings. R646 proved stopped private 80000-sample reads at Hold 200 percent. Before a public large-window contract, qualify crop and rearm behavior and bound pagination by one held capture fingerprint. Complete both Serum song-persistence trials when vendor activation is confirmed."
+    "next": "Verify feature/scope-held-capture-pages with the current matching release build in Studio Pro 8.1.1 build 113103. Reassemble 40 pages, independently recompute the digest, check readback and stale content refusals, and restore the managed installation. R653 independently verified resizing and rearm with settled input. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
