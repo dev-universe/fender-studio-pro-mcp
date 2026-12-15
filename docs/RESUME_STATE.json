@@ -16,9 +16,16 @@
       "head": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
       "run": 49569521221,
       "core": "success",
-      "native": "cancelled_runner_unassigned_twice",
+      "native": "cancelled_runner_unassigned_three_times",
+      "native_attempt": 4,
+      "native_job": 152667092377,
+      "native_queue_seconds": 902,
       "runner_probe_branch": "trial/macos-runner-allocation-375",
-      "runner_probe_local_only": true
+      "runner_probe_run": 49579414408,
+      "runner_probe": {
+        "macos-15": { "job": 152666365768, "wait_seconds": 17, "conclusion": "success" },
+        "macos-26": { "job": 152666366615, "wait_seconds": 305, "conclusion": "success" }
+      }
     },
     "scope_held_capture_check": {
       "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
