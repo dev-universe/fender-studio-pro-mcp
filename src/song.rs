@@ -68,6 +68,10 @@ pub struct SavedTrack {
     pub media_type: Option<String>,
     pub track_id: Option<String>,
     pub channel_id: Option<String>,
+    /// Track ID of the folder track that contains this track.
+    pub parent_folder: Option<String>,
+    /// Saved track colour as ARGB hex, for example `FF2AB04A`.
+    pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi_destination: Option<SavedMidiDestination>,
     pub hidden: bool,
@@ -447,6 +451,8 @@ fn read_track(node: &XmlNode) -> SavedTrack {
         media_type: node.attr("mediaType").map(str::to_owned),
         track_id: node.attr("trackID").map(str::to_owned),
         channel_id: node.uid("channelID"),
+        parent_folder: node.attr("parentFolder").map(str::to_owned),
+        color: node.attr("color").map(str::to_owned),
         midi_destination: None,
         hidden: node
             .child_id("attributes")
@@ -1060,5 +1066,36 @@ mod tests {
         let body = format!("<Song>{}</Song>", "x".repeat(MAX_ENTRY_BYTES as usize));
         let oversized = write_archive(&[("Song/song.xml", &body)]);
         assert!(read_song(oversized.path()).unwrap_err().contains("16 MiB"));
+    }
+
+    #[test]
+    fn reads_folder_membership_and_track_colour() {
+        let tracks = r#"<FolderTrack name="Vocals" trackID="folder-a" color="FFFF2A94"/><MediaTrack name="Lead Vocal" mediaType="Audio" trackID="track-b" parentFolder="folder-a" color="FF2AB04A"><UID x:id="channelID" uid="channel-b"/></MediaTrack>"#;
+        let song = SONG.replace(
+            r#"<List x:id="Tracks">"#,
+            &format!(r#"<List x:id="Tracks">{tracks}"#),
+        );
+        let file = write_archive(&[("Song/song.xml", &song)]);
+        let tracks =
+            serde_json::to_value(read_song(file.path()).unwrap()).unwrap()["tracks"].clone();
+        let summary = |track: &Value| {
+            (
+                track["name"].clone(),
+                track["parent_folder"].clone(),
+                track["color"].clone(),
+            )
+        };
+        assert_eq!(
+            summary(&tracks[0]),
+            (json!("Vocals"), Value::Null, json!("FFFF2A94"))
+        );
+        assert_eq!(
+            summary(&tracks[1]),
+            (json!("Lead Vocal"), json!("folder-a"), json!("FF2AB04A"))
+        );
+        assert_eq!(
+            summary(&tracks[2]),
+            (json!("Keys"), Value::Null, Value::Null)
+        );
     }
 }
