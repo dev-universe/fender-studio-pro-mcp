@@ -1,20 +1,26 @@
 {
   "schema": 1,
   "updated_date": "2026-12-15",
-  "status": "ACTIVE_DEC15_SCOPE_PAGED_CAPTURE",
+  "status": "PAUSED_DEC15_SCOPE_PAGES_MERGED_AMPIRE_STEMS_READY",
   "resume_phrase": "진행 재개해",
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "8fe54fda5e7f1f763d9cbdd49252b1be3d263ff9",
-    "last_verified_scope_trial": "R653",
+    "main_at_checkpoint": "18a45a45244c8c01f07ce9664a6ea488728aac29",
+    "last_verified_scope_trial": "R658",
     "last_partial_scope_trial": "R652",
     "last_verified_serum_trial": "R638",
-    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371],
+    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371, 374],
     "open_pull_requests": [],
     "scope_held_capture_check": {
       "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
       "run": 49469889070,
+      "core": "success",
+      "native": "success"
+    },
+    "scope_held_capture_page_check": {
+      "head": "6f8bd613d23890eb0060eaa160cb67904a8b02d2",
+      "run": 49472519349,
       "core": "success",
       "native": "success"
     },
@@ -25,7 +31,7 @@
     "normal_managed_installation_restored": true,
     "app_closed_observed": true,
     "session_cutoff": null,
-    "next": "Verify feature/scope-held-capture-pages with the current matching release build in Studio Pro 8.1.1 build 113103. Reassemble 40 pages, independently recompute the digest, check readback and stale content refusals, and restore the managed installation. R653 independently verified resizing and rearm with settled input. Complete both Serum song-persistence trials when vendor activation is confirmed."
+    "next": "Resume Ampire FAT audio comparisons from the R659 protected prepared inputs and use the R539 exact offline Channel-stem procedure. R657 and R658 confirmed that the held samples disappear on song reopen while exact Scope settings and instances persist. Follow-up Scope work is the inactive display label and a supported waveform preservation path. Complete both Serum song-persistence trials when vendor activation is confirmed."
   },
   "nov25_development_resume": {
     "verified_host_build": "113103",
