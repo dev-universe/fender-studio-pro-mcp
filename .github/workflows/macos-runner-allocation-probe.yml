@@ -1,4 +1,4 @@
-name: macOS full native checks on the alternate runner
+name: macOS full native checks on Xcode 27
 
 on:
   push:
@@ -14,15 +14,18 @@ env:
 jobs:
   native:
     name: macOS arm64 native checks
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: 05eec6329f9b2dfa024aa6409670c02d49dce14c
+          ref: 36fca5b9634e2aac9da7168a8e21fa232e4c318a
       - name: Verify the native build platform
-        run: test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
+        run: |
+          test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
       - name: Install Rust 1.88.0
         run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt
       - name: Test the server on macOS
