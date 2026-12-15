@@ -32,7 +32,27 @@ These runs used a build whose removal results also listed the channel's slots. T
 
 ## Limits
 
-- `removeSend` can check only the plug-in name of a sidechain send, because the slot does not name the keyed channel. Compare the full label in a fresh `sends` read first.
 - In earlier runs on the same build, a track or folder moved into a folder that already held tracks could return in a different position after reopening. Studio Pro lists a folder's tracks in stored order, and tracks stored before the folder stayed ahead. Order held when every track was moved into a newly created folder.
 - In one earlier run, unmuting a folder after reopening also unmuted a channel that had been muted on its own. Do not treat `mute_ids` as a complete list of such channels.
 - Songs saved by earlier Studio One versions were not checked.
+
+## Maintainer verification after the destination fix
+
+The final EditTask checks the full destination displayed by the same Send
+slot it will remove. In Studio Pro 8.1.1 build 113103 with a Korean interface,
+the revised code refused a different channel with the same Scope name and a
+bare Scope name. Both requests left the source's Send untouched. The exact
+localized destination removed that Send. One Undo restored its destination,
+position, level and mute state. The test took 18 requests in 2.341 seconds.
+
+A second scratch session removed a newly created ordinary FX send in index 1
+and left the original sidechain in index 0. In that sequence the host reported
+zero Undo steps; the plain send remained removed in memory. Another scratch
+session placed two tracks in a new folder and verified their order separately
+from the move receipt in 13 requests and 2.067 seconds.
+
+The scratch songs were never saved. The normal installation and profile
+files were restored. A synthetic optional media pool over the existing 16 MiB
+member limit left the original track readable and returned a warning. The
+offline suite also covers malformed optional media, same-named send targets,
+and a host refusal or unconfirmed position during a folder move.
