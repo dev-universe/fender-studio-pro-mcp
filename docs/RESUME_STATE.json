@@ -6,12 +6,12 @@
   "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
-    "main_at_checkpoint": "18a45a45244c8c01f07ce9664a6ea488728aac29",
+    "main_at_checkpoint": "555215ecd2d0ad530eeb878b118b570798f16323",
     "last_verified_scope_trial": "R658",
     "last_partial_scope_trial": "R652",
     "last_verified_serum_trial": "R638",
-    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371, 374],
-    "open_pull_requests": [375, 376],
+    "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371, 374, 376, 375],
+    "open_pull_requests": [],
     "saved_tracks_pr375": {
       "head": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
       "run": 49569521221,
@@ -32,6 +32,17 @@
         "runner": "macos-26",
         "checkout": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
         "conclusion": "success"
+      },
+      "release_ci": {
+        "head": "885a3cfd366e3e2a3560d23748506be394532b1e",
+        "main": "c959080fbafd81d7ccf9dbb20862150e6e453c3a",
+        "run": 49594085315,
+        "run_attempt": 2,
+        "native_runner": "macos-26",
+        "core": "success",
+        "native": "success",
+        "merge_commit": "555215ecd2d0ad530eeb878b118b570798f16323",
+        "author_notification_comment": 7742912690
       }
     },
     "runner_retry_pr376": {
@@ -42,7 +53,11 @@
       "retry_runner": "macos-26",
       "retry_job": 152688914107,
       "retry_native": "cancelled_runner_unassigned",
-      "retry_queue_seconds": 903
+      "retry_queue_seconds": 903,
+      "xcode27_probe": 49590018266,
+      "release_head": "d462e49d0c3975a9545ec9233dfde66e99c800e8",
+      "release_run": 49592300010,
+      "merge_commit": "c959080fbafd81d7ccf9dbb20862150e6e453c3a"
     },
     "scope_held_capture_check": {
       "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
