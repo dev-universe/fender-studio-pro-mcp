@@ -493,11 +493,21 @@ mtoOps.moveToFolder = function (context, op) {
 	if (op.index > others) return { error: op.folder + " has " + others + " other tracks, so index " + op.index + " is past its end" };
 	var folders = context.editor && context.editor.model ? context.editor.model.folders : null;
 	if (folders && mtoFn(folders, "isExpanded") && mtoFn(folders, "toggleExpand") && !folders.isExpanded(holder.track)) folders.toggleExpand(holder.track);
-	f.executeImmediately = true;
-	f.moveToFolder(holder.track, t.track, op.index);
-	f.executeImmediately = false;
-	var after = mtoChildren(context, holder.track);
-	return { track: op.track, folder: op.folder, index: after.indexOf(t.track), order: mtoNames(after) };
+	var previousImmediate = f.executeImmediately;
+	var after;
+	try {
+		f.executeImmediately = true;
+		f.moveToFolder(holder.track, t.track, op.index);
+		after = mtoChildren(context, holder.track);
+	} catch (_) {
+		return { error: "Studio Pro could not confirm the folder move. Inspect the track order before retrying." };
+	} finally {
+		f.executeImmediately = previousImmediate;
+	}
+	if (!after || after.indexOf(t.track) !== op.index) {
+		return { error: "Studio Pro did not confirm the requested folder position. Inspect the track order before retrying." };
+	}
+	return { track: op.track, folder: op.folder, index: op.index, order: mtoNames(after) };
 };
 
 // ---- removing inserts and sends -------------------------------------------------------
@@ -514,7 +524,7 @@ function mtoSlots(channel, folderName, prefix) {
 	var out = [];
 	for (var i = 1; i <= 16; i++) {
 		var slot = folder.find(prefix + (i < 10 ? "0" : "") + i);
-		if (slot) out.push({ slot: slot, label: mtoDeviceName(slot) });
+		if (slot) out.push(slot);
 	}
 	return out;
 }
@@ -524,29 +534,28 @@ function mtoDeviceName(slot) {
 	return device && typeof device.name === "string" ? device.name : null;
 }
 
-// A send's destination as the bridge's sends read shows it: the channel's name, or "SC - <channel> · Inserts ·
-// <plug-in>" for a sidechain, of which the slot names only the plug-in. So a sidechain's channel is not checked here,
-// and a channel named like the keyed plug-in would match it; check the sends read just before removing.
-function mtoSendMatches(label, to) {
-	if (to.indexOf("SC - ") !== 0) return label === to;
-	var parts = to.split(" · ");
-	return parts.length >= 3 && label === parts[parts.length - 1];
+// A sidechain Device name omits the destination channel.
+function mtoSendDestination(slot) {
+	var port = mtoFn(slot, "findParameter") ? slot.findParameter("port") : null;
+	var label = port && port.string;
+	return typeof label === "string" && label.trim() ? label : null;
 }
 
-// Delete the slot at `index` when its label matches; anything else changes nothing. Studio Pro applies the removal after
-// the task returns, so the bridge's inserts and sends reads show it, not this result.
-function mtoRemoveSlot(context, op, index, folderName, prefix, matches, what) {
+// The host applies removal after the task returns. Read inserts or sends to confirm it.
+function mtoRemoveSlot(context, op, index, folderName, prefix, readLabel, expected, what) {
 	var c = mtoChannel(context, op.channel);
 	if (c.error) return c;
 	var slots = mtoSlots(c.channel, folderName, prefix);
 	if (!slots) return { error: op.channel + " has no " + what + "s" };
 	var target = slots[index];
 	if (!target) return { error: "no " + what + " " + index + " on " + op.channel + " (there are " + slots.length + ")" };
-	if (!matches(target.label)) return { error: what + " " + index + " on " + op.channel + " is " + target.label + ", which does not match" };
-	var remove = mtoFn(target.slot, "findParameter") ? target.slot.findParameter("remove") : null;
+	var label = readLabel(target);
+	if (label === null) return { error: "the " + what + " label is unavailable" };
+	if (label !== expected) return { error: what + " " + index + " on " + op.channel + " is " + label + ", which does not match" };
+	var remove = mtoFn(target, "findParameter") ? target.findParameter("remove") : null;
 	if (!mtoFn(remove, "setValue")) return { error: "removing a " + what + " is not available" };
 	remove.setValue(1, true);
-	return { channel: op.channel, removed: target.label };
+	return { channel: op.channel, removed: label };
 }
 
 // { channel, slot, plugin }: delete the plug-in in that insert slot when its name is plugin.
@@ -554,7 +563,7 @@ mtoOps.removeInsert = function (context, op) {
 	if (Object.keys(op).sort().join(",") !== "channel,op,plugin,slot") return { error: "removeInsert takes exactly channel, slot and plugin" };
 	if (typeof op.slot !== "number" || op.slot % 1 !== 0 || op.slot < 0 || op.slot > 15) return { error: "slot must be a whole number from 0 to 15" };
 	if (typeof op.plugin !== "string" || !op.plugin) return { error: "plugin is required" };
-	var result = mtoRemoveSlot(context, op, op.slot, "Inserts", "FX", function (label) { return label === op.plugin; }, "insert");
+	var result = mtoRemoveSlot(context, op, op.slot, "Inserts", "FX", mtoDeviceName, op.plugin, "insert");
 	if (!result.error) result.slot = op.slot;
 	return result;
 };
@@ -564,7 +573,7 @@ mtoOps.removeSend = function (context, op) {
 	if (Object.keys(op).sort().join(",") !== "channel,index,op,to") return { error: "removeSend takes exactly channel, index and to" };
 	if (typeof op.index !== "number" || op.index % 1 !== 0 || op.index < 0 || op.index > 7) return { error: "index must be a whole number from 0 to 7" };
 	if (typeof op.to !== "string" || !op.to) return { error: "to is required" };
-	var result = mtoRemoveSlot(context, op, op.index, "Sends", "Send", function (label) { return mtoSendMatches(label, op.to); }, "send");
+	var result = mtoRemoveSlot(context, op, op.index, "Sends", "Send", mtoSendDestination, op.to, "send");
 	if (!result.error) result.index = op.index;
 	return result;
 };

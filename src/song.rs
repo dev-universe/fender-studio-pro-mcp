@@ -331,10 +331,6 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
         .map(|bytes| String::from_utf8(bytes).map(|s| s.trim_start_matches('\u{feff}').to_owned()))
         .transpose()
         .map_err(|_| "notes.txt is not UTF-8")?;
-    let mut media = Vec::new();
-    if let Some(pool) = archive.xml("Song/mediapool.xml")? {
-        read_media(&pool, &mut media);
-    }
     let mut mixer = Vec::new();
     let mut plugins = Vec::new();
     let mut edit_groups = Vec::new();
@@ -396,6 +392,12 @@ pub fn read_song(path: &Path) -> Result<SavedSong, String> {
                 Err(reason) => return Err(reason),
             }
         }
+    }
+    let mut media = Vec::new();
+    match archive.xml("Song/mediapool.xml") {
+        Ok(Some(pool)) => read_media(&pool, &mut media),
+        Ok(None) => {}
+        Err(reason) => warnings.push(format!("The media pool was skipped. {reason}")),
     }
     let unsupported_entries = archive
         .names
@@ -1306,6 +1308,25 @@ mod tests {
         let body = format!("<Song>{}</Song>", "x".repeat(MAX_ENTRY_BYTES as usize));
         let oversized = write_archive(&[("Song/song.xml", &body)]);
         assert!(read_song(oversized.path()).unwrap_err().contains("16 MiB"));
+    }
+
+    #[test]
+    fn keeps_saved_tracks_and_mixer_when_the_optional_media_pool_is_unreadable() {
+        let mixer = r#"<AudioMixer><AudioTrackChannel label="Keys"/></AudioMixer>"#;
+        let file = write_archive(&[
+            ("Song/song.xml", SONG),
+            ("Song/mediapool.xml", "<MediaPool>"),
+            ("Devices/audiomixer.xml", mixer),
+        ]);
+        let song = read_song(file.path()).unwrap();
+        assert_eq!(song.tracks[0].name, "Keys");
+        assert_eq!(song.mixer[0].label, "Keys");
+        assert!(song.media.is_empty());
+        assert!(
+            song.warnings
+                .iter()
+                .any(|warning| warning.contains("Song/mediapool.xml"))
+        );
     }
 
     #[test]

@@ -2,20 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { editTaskHarness } from './host.mjs';
 
-function slotFolder(prefix, labels) {
+function slotFolder(prefix, entries) {
   const slots = new Map();
-  labels.forEach((name, i) => {
+  entries.forEach((entry, i) => {
+    const { name, to } = typeof entry === 'string' ? { name: entry } : entry;
     const key = `${prefix}0${i + 1}`;
     const remove = { value: 0, setValue(value) { if (value === 1) slots.delete(key); } };
-    slots.set(key, { find: (child) => child === 'Device' ? { name } : null, findParameter: (param) => param === 'remove' ? remove : null });
+    const parameters = { remove };
+    if (to !== undefined) parameters.port = { string: to };
+    slots.set(key, { find: (child) => child === 'Device' ? { name } : null, findParameter: (param) => parameters[param] ?? null });
   });
   return { slots, find: (name) => slots.get(name) || null };
 }
 
+const bassSidechain = 'SC - Bass DI 2 · Inserts · Compressor';
+const drumsSidechain = 'SC - Drums · Inserts · Compressor';
+
 function mixerContext() {
   const channels = [
-    { label: 'Kik In', inserts: ['Pro EQ'], sends: ['Compressor', 'Room Reverb'] },
-    { label: 'Kik In 2', inserts: ['Pro EQ', 'Compressor'], sends: ['Compressor'] },
+    { label: 'Kik In', inserts: ['Pro EQ'], sends: [
+      { name: 'Compressor', to: bassSidechain },
+      { name: 'Compressor', to: drumsSidechain },
+      { name: 'Compressor', to: 'Compressor' },
+      { name: 'Compressor' },
+    ] },
+    { label: 'Kik In 2', inserts: ['Pro EQ', 'Compressor'], sends: [{ name: 'Room Reverb', to: 'Room Reverb' }] },
   ].map(({ label, inserts, sends }) => {
     const folders = { Inserts: slotFolder('FX', inserts), Sends: slotFolder('Send', sends) };
     return { label, mediaType: 'Audio', folders, find: (key) => folders[key] || null };
@@ -92,21 +103,21 @@ test('removal without a slot remove parameter is refused', () => {
   assert.equal(labels('Kik In 2', 'Inserts').length, 2);
 });
 
-test('removeSend deletes a send whose destination matches, a sidechain by its keyed plug-in', () => {
+test('removeSend matches the complete destination of the indexed send', () => {
   const { context, labels } = mixerContext();
-  const sidechain = 'SC - Bass DI 2 · Inserts · Compressor';
-  for (const op of [
-    { op: 'removeSend', channel: 'Kik In', index: 1, to: sidechain },
-    { op: 'removeSend', channel: 'Kik In', index: 0, to: 'Room Reverb' },
-    { op: 'removeSend', channel: 'Kik In', index: 0, to: 'SC - Compressor' },
-  ]) {
-    assert.match(editTaskHarness().run([op], context).results[0].error, /does not match/, JSON.stringify(op));
+  const task = editTaskHarness();
+  const original = labels('Kik In', 'Sends');
+  for (const [index, to] of [[1, bassSidechain], [2, bassSidechain], [0, 'Compressor'], [3, 'Compressor']]) {
+    const result = task.run([{ op: 'removeSend', channel: 'Kik In', index, to }], context).results[0];
+    assert.equal(typeof result.error, 'string', JSON.stringify({ index, to }));
+    assert.deepEqual(labels('Kik In', 'Sends'), original);
   }
-  assert.equal(labels('Kik In', 'Sends').length, 2);
-  const result = editTaskHarness().run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: sidechain }], context).results[0];
-  assert.deepEqual(result, { op: 'removeSend', channel: 'Kik In', removed: 'Compressor', index: 0 });
-  editTaskHarness().run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: 'Room Reverb' }], context);
-  assert.equal(labels('Kik In', 'Sends').length, 0);
+  const sidechain = task.run([{ op: 'removeSend', channel: 'Kik In', index: 0, to: bassSidechain }], context).results[0];
+  assert.deepEqual(sidechain, { op: 'removeSend', channel: 'Kik In', removed: bassSidechain, index: 0 });
+  assert.deepEqual(labels('Kik In', 'Sends'), original.slice(1));
+  const bus = task.run([{ op: 'removeSend', channel: 'Kik In', index: 1, to: 'Compressor' }], context).results[0];
+  assert.deepEqual(bus, { op: 'removeSend', channel: 'Kik In', removed: 'Compressor', index: 1 });
+  assert.deepEqual(labels('Kik In', 'Sends'), [original[1], original[3]]);
   assert.equal(labels('Kik In 2', 'Sends').length, 1);
 });
 
@@ -116,6 +127,28 @@ test('moveToFolder places a folder at a position inside another folder', () => {
   assert.deepEqual(result, { op: 'moveToFolder', track: 'Keys', folder: 'New Mix', index: 1, order: ['Drums', 'Keys', 'Bass'] });
   assert.deepEqual(h.moves, [{ folder: 'New Mix', track: 'Keys', index: 1, immediate: true }]);
   assert.equal(h.context.functions.executeImmediately, false);
+});
+
+test('moveToFolder restores immediate execution when the host throws', () => {
+  const h = trackContext();
+  const functions = h.context.functions;
+  functions.moveToFolder = () => { throw new Error('host rejected the move'); };
+  const result = editTaskHarness().run([{ op: 'moveToFolder', track: 'Keys', folder: 'New Mix', index: 1 }], h.context).results[0];
+  assert.equal(typeof result.error, 'string');
+  assert.equal(functions.executeImmediately, false);
+  assert.equal(h.keys.parentFolderID, '');
+});
+
+test('moveToFolder reports an error when it cannot confirm the requested position', () => {
+  const h = trackContext();
+  const functions = h.context.functions;
+  functions.executeImmediately = true;
+  const move = functions.moveToFolder;
+  functions.moveToFolder = (folder, track) => move.call(functions, folder, track, 0);
+  const result = editTaskHarness().run([{ op: 'moveToFolder', track: 'Keys', folder: 'New Mix', index: 1 }], h.context).results[0];
+  assert.equal(typeof result.error, 'string');
+  assert.equal(functions.executeImmediately, true);
+  assert.deepEqual(h.newMix.children, [h.keys, h.drums, h.bass]);
 });
 
 test('moveToFolder refuses a folder into itself, a non-folder, a position past the end or an inexact request', () => {
