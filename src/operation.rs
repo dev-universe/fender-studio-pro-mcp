@@ -314,6 +314,16 @@ pub struct ScopeSidechainAssignmentGet {
 pub struct ScopeHeldCaptureGet {
     pub scope_channel: String,
     pub expected_instance: String,
+    pub page: Option<ScopeCapturePage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeCapturePage {
+    #[schemars(range(max = 79999))]
+    pub offset: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_capture_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -1914,6 +1924,24 @@ impl Operation {
                     ));
                 }
                 validate_scope_uid(&query.expected_instance, "Scope instance")?;
+                if let Some(page) = &query.page {
+                    if page.offset >= 80_000 {
+                        return Err(invalid("Scope page offset is outside the supported range"));
+                    }
+                    match page.expected_capture_sha256.as_deref() {
+                        Some(digest)
+                            if digest.len() == 64
+                                && digest.bytes().all(|byte| {
+                                    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
+                                }) => {}
+                        None if page.offset == 0 => {}
+                        _ => {
+                            return Err(invalid(
+                                "Scope continuation requires the lowercase SHA-256 from the first page",
+                            ));
+                        }
+                    }
+                }
             }
             Self::ScopeSidechainAssignmentGet(query)
             | Self::ScopeSidechainAssignmentCreate(query) => {

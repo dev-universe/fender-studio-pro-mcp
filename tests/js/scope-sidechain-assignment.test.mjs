@@ -20,6 +20,8 @@ function harness() {
   let removalReply;
   let creationCapability = 'recorded_scope_send_create_v1';
   let heldCapability = 'held_800_v1';
+  let heldPageCapability;
+  let heldPageReply;
   let heldLength = 800;
   let createdSend = sendId;
   let onRequest = () => {};
@@ -29,11 +31,15 @@ function harness() {
       scope_sidechain_assignment_api: capability,
       scope_sidechain_assignment_remove_api: removalCapability,
       scope_sidechain_assignment_create_api: creationCapability,
-      scope_held_capture_api: heldCapability }),
+      scope_held_capture_api: heldCapability,
+      scope_held_capture_page_api: heldPageCapability }),
     request(...args) {
       onRequest();
       calls.push(args);
-      const operation = JSON.parse(args[1]).operation;
+      const { operation, page } = JSON.parse(args[1]);
+      if (operation === held.operation && page && heldPageReply)
+        return JSON.stringify({ ok: true, outcome: 'observed', instance: replyInstance, source: 'held_scope_dsp',
+          ...heldPageReply });
       if (operation === held.operation)
         return JSON.stringify({ ok: true, outcome: 'observed', instance: replyInstance, source: 'held_scope_dsp',
           window_samples: 800, lanes: { a: Array(heldLength).fill(0.25), b: Array(800).fill(0), c: Array(800).fill(0) } });
@@ -58,6 +64,7 @@ function harness() {
     setRemovalCapability: next => { removalCapability = next; }, setRemovalReply: next => { removalReply = next; },
     setCreationCapability: next => { creationCapability = next; }, setCreatedSend: next => { createdSend = next; },
     setHeldCapability: next => { heldCapability = next; }, setHeldLength: next => { heldLength = next; },
+    setHeldPageCapability: next => { heldPageCapability = next; }, setHeldPageReply: next => { heldPageReply = next; },
     setCapability: next => { capability = next; },
     setInstance: next => { replyInstance = next; }, startPlayback: () => { playerStopped = false; },
     changeDocumentOnRequest: () => { onRequest = () => { controls.component.bridge.context = () => ({
@@ -86,6 +93,25 @@ test('Scope held capture binds the reply to the exact instance and three full la
   h.setHeldLength(800);
   h.changeDocumentOnRequest();
   assert.equal(h.controls.request(device, held).ok, false);
+});
+
+test('Scope pages require a matching extension and bind continuation to capture content', () => {
+  const h = harness(), device = {};
+  const expectedHash = 'a'.repeat(64);
+  const page = { offset: 78000, expected_capture_sha256: expectedHash };
+  const reply = { window_samples: 80000,
+    page: { offset: 78000, sample_count: 2000, next_offset: null, capture_sha256: expectedHash },
+    lanes: Object.fromEntries(['a', 'b', 'c'].map(lane => [lane, Array(2000).fill(0.25)])) };
+  h.setHeldPageReply(reply);
+  assert.equal(h.controls.request(device, { ...held, page }).ok, false);
+  h.setHeldPageCapability('held_pages_v1');
+  assert.equal(h.controls.request(device, { ...held, page: { offset: 78000 } }).ok, false);
+  assert.deepEqual(h.calls, []);
+  assert.equal(h.controls.request(device, { ...held, page }).page.capture_sha256, expectedHash);
+  h.setHeldPageReply({ ...reply, page: { ...reply.page, capture_sha256: 'b'.repeat(64) } });
+  assert.equal(h.controls.request(device, { ...held, page }).ok, false);
+  h.setHeldPageReply({ ...reply, page: { ...reply.page, next_offset: 80000 } });
+  assert.equal(h.controls.request(device, { ...held, page }).ok, false);
 });
 
 test('Scope assignment sends the exact source as the only auxiliary native object', () => {

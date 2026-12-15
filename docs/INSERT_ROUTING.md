@@ -35,14 +35,22 @@ assignment and mixer Sends again. Studio Pro records one Undo for the removal.
 ## Read a held Scope capture
 
 Use `scope_held_capture_get` on Studio Pro 8.1.1 macOS arm64. On the exact
-stock Scope in insert slot `0`, enable Oneshot and capture an 800-sample
-window. Stop playback and recording, then provide `scope_channel`, the
+stock Scope in insert slot `0`, enable Oneshot and capture a window.
+Stop playback and recording, then provide `scope_channel`, the
 `expected_instance` from `plugin_inspect`, and the `expected_document`
 from `host_status`.
 
-The response contains three 800-sample Float32 lanes from one held DSP
-snapshot. The hold can survive a Send change, so the response carries no
-input-route attribution or absolute capture time. The tool refuses an
+Omit `page` to read three complete 800-sample Float32 lanes. For an 800- or
+80,000-sample capture, start with `"page": {"offset": 0}`. Read the same
+document and Scope for every page. Copy the first response's
+`page.capture_sha256` to `page.expected_capture_sha256`, pass
+`page.next_offset` as the next request's `page.offset`, and concatenate
+each lane in order until `next_offset` is null. Each page holds up to
+2,000 samples per lane. Start again at offset zero if the held content
+changes. The hash identifies the samples and window. The hold can survive a
+Send change, and the response carries no input-route or capture-time attribution.
+
+The tool refuses an
 unfinished hold, an unsupported window or layout, a busy mixer lock, and
 all-zero sample arrays. A Scope settings restore can clear the arrays while
 leaving the Oneshot marked complete.
