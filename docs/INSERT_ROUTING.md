@@ -11,6 +11,8 @@ For saved pre-fader insert racks with supported Splitter routing, `song_read` an
 
 For the current insert rack, use `insert_chain_state` with `action: "capture"` and `include_routing: true`. Supply the mixer channel and current `expected_document`. Use `expected_folder` to pin the exact folder from `plugin_inspect`. `routing.status` is `observed` when the host capture includes supported directed links, `absent` for a capture without graph metadata, or `unavailable` when the metadata cannot be verified. Slot nodes show the captured plugin class name and slot ID. Release the capture token when finished. [Live 8.1.1 verification](evidence/2026-11-20-live-insert-routing.json)
 
+`song_read` and `song-read` also list each channel's saved sends in `mixer[].sends`, with the destination, pre-fader switch, mute and level. A sidechain send's `destination_id` is the keyed plug-in instance. [Saved send verification](evidence/2026-12-15-slot-removal-folder-moves-and-saved-reads.md#saved-song-fields)
+
 ## Assign a Scope sidechain Send
 
 Use `scope_sidechain_assignment_get` with two uniquely named audio channels and a stock
@@ -59,6 +61,8 @@ leaving the Oneshot marked complete.
 · [Live paged capture verification](evidence/2026-12-15-scope-held-capture-pages.md)
 
 ## Move, insert or remove a node
+
+To delete a plug-in or a send without the native add-on, use `tracks_edit` with `removeInsert` or `removeSend`. Each one takes the channel, the slot or send index and the expected plug-in or destination, and changes nothing on a mismatch. Studio Pro applies the removal after the task returns, so read `inserts` or `sends` with `operation_run` to confirm it. [Removal and Undo verification](evidence/2026-12-15-slot-removal-folder-moves-and-saved-reads.md#track-edits)
 
 `insert_slot_move` moves an effect immediately after another slot in the same supported Inserts graph. Open that rack's Routing tab. Use `plugin_inspect` with `node_scope: "graph"` to get the graph, slot-node and effect UUIDs. Use a fresh capture with `include_routing: true` to identify the destination slot's single current successor. Supply the source channel, rack slot, plugin and instance UUID, plus the graph UUID, source node, destination node, and destination's current successor UUID. Send canonical uppercase UUIDs and the current `expected_document`. The move is available on the tested Apple Silicon build of Studio Pro 8.1.1 with the matching native extension. After `applied_unverified`, read the graph and plugin values independently. One host Undo restored the two parallel branches, all graph and effect IDs, and all 144 reported values in the nested Splitter trial. Studio Pro kept the moved effect selected after Undo. [Nested slot move and Undo verification](evidence/2026-11-20-insert-slot-move.json)
 
