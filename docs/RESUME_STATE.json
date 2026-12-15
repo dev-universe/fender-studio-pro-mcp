@@ -11,7 +11,7 @@
     "last_partial_scope_trial": "R652",
     "last_verified_serum_trial": "R638",
     "merged_pull_requests": [363, 365, 366, 364, 368, 369, 370, 367, 372, 373, 362, 371, 374],
-    "open_pull_requests": [375],
+    "open_pull_requests": [375, 376],
     "saved_tracks_pr375": {
       "head": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
       "run": 49569521221,
@@ -25,7 +25,24 @@
       "runner_probe": {
         "macos-15": { "job": 152666365768, "wait_seconds": 17, "conclusion": "success" },
         "macos-26": { "job": 152666366615, "wait_seconds": 305, "conclusion": "success" }
+      },
+      "runner_full_probe": {
+        "run": 49583851043,
+        "job": 152682292990,
+        "runner": "macos-26",
+        "checkout": "05eec6329f9b2dfa024aa6409670c02d49dce14c",
+        "conclusion": "success"
       }
+    },
+    "runner_retry_pr376": {
+      "head": "36fca5b9634e2aac9da7168a8e21fa232e4c318a",
+      "run": 49584372847,
+      "core": "success",
+      "first_runner": "macos-15",
+      "retry_runner": "macos-26",
+      "retry_job": 152688914107,
+      "retry_native": "cancelled_runner_unassigned",
+      "retry_queue_seconds": 903
     },
     "scope_held_capture_check": {
       "head": "8b9dc27609ce01ad95a38be184c556e88fe1b146",
