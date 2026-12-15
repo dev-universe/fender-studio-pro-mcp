@@ -1024,6 +1024,33 @@ pub(super) fn dispatch(ctx: Box<Context<'static>>, source: Option<Owned>) -> Rep
     reply
 }
 
+pub(super) fn dispatch_held_capture(
+    ctx: Box<Context<'static>>,
+    page: Option<&node_inspect::scope_capture::PageRequest>,
+) -> Reply {
+    let result: Result<Value, String> = (|| {
+        if ctx.instance.class_uid != SCOPE_CLASS || ctx.instance.native_class != "AudioEffect" {
+            return Err("Scope capture requires the exact native Scope instance".into());
+        }
+        let scope = ScopeEndpoint::capture(&ctx)?;
+        let value =
+            node_inspect::scope_capture::observe(&ctx, scope.effect.0 as usize, scope.image, page)?;
+        scope.check(&ctx)?;
+        Ok(value)
+    })();
+    let mut reply = match result {
+        Ok(mut value) => {
+            value["ok"] = json!(true);
+            value["outcome"] = json!("observed");
+            value["instance"] = json!(ctx.instance);
+            Reply::unbound(value)
+        }
+        Err(reason) => Reply::error("scope_capture_unavailable", &reason, "not_applied"),
+    };
+    reply.context = Some(ctx);
+    reply
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

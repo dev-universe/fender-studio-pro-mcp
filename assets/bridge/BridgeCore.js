@@ -129,7 +129,7 @@ class Bridge {
         let code = null;
         const context = this.context();
         const contextError = this.contextError;
-        const reads = ["ping", "context", "song", "tracks", "trackEventInput", "trackFormats", "channels", "panner", "splitters", "notes", "plugins", "pluginCatalog", "pluginInspect", "hostProbe", "pluginParams", "pluginChoices", "pluginParameterDetails", "pluginParameterFormat", "pluginParameterDigest", "pluginMultiChildParameters", "pluginModels", "chorderLearningGet", "chorderChordsGet", "inserts", "sends", "scopeSidechainAssignmentGet", "meters", "listCommands"];
+        const reads = ["ping", "context", "song", "tracks", "trackEventInput", "trackFormats", "channels", "panner", "splitters", "notes", "plugins", "pluginCatalog", "pluginInspect", "hostProbe", "pluginParams", "pluginChoices", "pluginParameterDetails", "pluginParameterFormat", "pluginParameterDigest", "pluginMultiChildParameters", "pluginModels", "chorderLearningGet", "chorderChordsGet", "inserts", "sends", "scopeSidechainAssignmentGet", "scopeHeldCaptureGet", "meters", "listCommands"];
         const rumbleNamedParameters = req.op === "pluginState" && req.args && req.args.action === "read_rumble_named_parameters";
         const rumbleSerialization = rumbleNamedParameters || req.op === "pluginState" && req.args && (req.args.action === "inspect_rumble_serialization" || req.args.action === "read_rumble_state" || req.args.action === "read_mustang_state" || req.args.action === "read_rumble_parameters");
         const nodeScope = req.op === "pluginInspect" && req.args ? req.args.node_scope : null;
@@ -144,6 +144,7 @@ class Bridge {
         const serum2Preset = req.op === "serum2PresetApply";
         const scopeEdit = req.op === "scopeSidechainAssignmentRemove" || req.op === "scopeSidechainAssignmentCreate";
         const scopeAssignment = scopeEdit || req.op === "scopeSidechainAssignmentGet";
+        const scopeCapture = req.op === "scopeHeldCaptureGet";
         const cvPresetSettings = req.op === "pluginPresets" && req.args && req.args.action === "inspect_cv_preset_settings";
         const cvPresetApply = req.op === "pluginPresets" && req.args && req.args.action === "apply_cv_preset_settings";
         const readOnly = rumbleSerialization || cvPresetSettings || reads.indexOf(req.op) >= 0 || (req.op === "command" && req.args && req.args.checkOnly === true);
@@ -161,7 +162,7 @@ class Bridge {
             } else if (req.expectedDocument && req.expectedDocument !== context.document) {
                 code = "document_changed";
                 result = fail("the active document changed");
-            } else if ((!readOnly || req.op === "trackEventInput" || req.op === "chorderLearningGet" || req.op === "chorderChordsGet" || rumbleSerialization || cvPresetSettings || impactOutputs || multiChildParameters || scopeAssignment || ["cv_ports", "cv_port_parameters", "cv_preset_target"].includes(nodeScope)) && (!req.expectedSession || !req.expectedDocument)) {
+            } else if ((!readOnly || req.op === "trackEventInput" || req.op === "chorderLearningGet" || req.op === "chorderChordsGet" || rumbleSerialization || cvPresetSettings || impactOutputs || multiChildParameters || scopeAssignment || scopeCapture || ["cv_ports", "cv_port_parameters", "cv_preset_target"].includes(nodeScope)) && (!req.expectedSession || !req.expectedDocument)) {
                 code = "context_required";
                 result = fail("this operation requires expectedSession and expectedDocument from context");
             } else {
@@ -432,6 +433,7 @@ class Bridge {
             case "setInsertBypass": return this.fromComponent(c => c.setInsertBypass(args));
             case "sends": return this.fromComponent(c => c.sends(args));
             case "scopeSidechainAssignmentGet": return this.scopeSidechainAssignmentGet(args);
+            case "scopeHeldCaptureGet": return this.scopeHeldCaptureGet(args);
             case "scopeSidechainAssignmentRemove": return this.scopeSidechainAssignmentGet(args, "remove");
             case "scopeSidechainAssignmentCreate": return this.scopeSidechainAssignmentGet(args, "create");
             case "setSend": return this.fromComponent(c => c.setSend(args));
@@ -1765,6 +1767,48 @@ class Bridge {
         if (isFail(r)) return r;
         const added = uniqueTracks(list).filter(t => before.indexOf(t) < 0).map(t => String(t.name));
         return { added: added, trackCount: uniqueTracks(list).length };
+    }
+
+    scopeHeldCaptureGet(args) {
+        const lease = this.requestContext;
+        const leaseCurrent = () => {
+            const current = this.context();
+            return !this.contextError && this.documentMode === "native"
+                && !!lease && lease.open === true && sameFixtureContext(lease, current)
+                && lease.fileUrl === current.fileUrl && this.insertGraphTransportStopped();
+        };
+        const paged = args && Object.prototype.hasOwnProperty.call(args, "page");
+        if (!args || Object.keys(args).sort().join(",") !== (paged
+                ? "expected_instance,page,scope_channel" : "expected_instance,scope_channel")
+            || typeof args.scope_channel !== "string" || args.scope_channel.trim().length === 0
+            || args.scope_channel.length > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(args.scope_channel)
+            || typeof args.expected_instance !== "string") {
+            return fail("A Scope channel and its exact instance are required");
+        }
+        if (!leaseCurrent()) return fail("Scope held-capture reads require the current document and stopped transport");
+        const channel = this.mixerChannel(args.scope_channel);
+        if (isFail(channel) || channel.mediaType !== "Audio") return fail("The exact Scope audio channel is unavailable");
+        const target = { channel: args.scope_channel, slot: 0, plugin: "Scope" };
+        return this.fromComponent(component => {
+            const scope = component.pluginOf(target);
+            if (!scope || scope.error || scope.name !== "Scope" || !leaseCurrent())
+                return fail("The exact Scope insert at slot zero is unavailable");
+            const request = {
+                operation: "scope_held_capture_get", expected_instance: args.expected_instance,
+            };
+            if (paged) request.page = args.page;
+            const native = component.nativePluginRequest(scope.device, request);
+            const after = component.pluginOf(target);
+            if (!after || after.error || after.device !== scope.device || after.element !== scope.element
+                || this.mixerChannel(args.scope_channel) !== channel || !leaseCurrent())
+                return fail("The Scope or document binding changed during the read");
+            if (!native || native.ok !== true) return fail(native && native.error && native.error.message
+                || "The Scope held capture is unavailable");
+            const result = { scope_channel: args.scope_channel, scope_slot: 0, scope_instance: args.expected_instance,
+                source: native.source, window_samples: native.window_samples, lanes: native.lanes };
+            if (paged) result.page = native.page;
+            return result;
+        });
     }
 
     scopeSidechainAssignmentGet(args, edit = "get") {

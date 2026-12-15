@@ -47,6 +47,36 @@ class NativePluginControls {
             && result.after && typeof result.after === "object" && !Array.isArray(result.after);
     }
 
+    scopeCapturePageRequest(page) {
+        if (!page || typeof page !== "object") return false;
+        const guarded = page.expected_capture_sha256 !== undefined;
+        return this.guiExact(page, guarded ? ["offset", "expected_capture_sha256"] : ["offset"])
+            && Number.isInteger(page.offset) && page.offset >= 0 && page.offset < 80000
+            && (guarded ? typeof page.expected_capture_sha256 === "string"
+                && /^[0-9a-f]{64}$/.test(page.expected_capture_sha256) : page.offset === 0);
+    }
+
+    scopeCaptureReply(result, request) {
+        let samples = result.window_samples;
+        if (result.source !== "held_scope_dsp" || !this.guiExact(result.lanes, ["a", "b", "c"])) return false;
+        if (request) {
+            const page = result.page;
+            if (![800, 80000].includes(samples) || request.offset >= samples
+                || !this.guiExact(page, ["offset", "sample_count", "next_offset", "capture_sha256"])) return false;
+            const end = Math.min(request.offset + 2000, samples);
+            if (page.offset !== request.offset || page.sample_count !== end - request.offset
+                || page.next_offset !== (end < samples ? end : null)
+                || typeof page.capture_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(page.capture_sha256)
+                || (request.expected_capture_sha256 !== undefined
+                    && page.capture_sha256 !== request.expected_capture_sha256)) return false;
+            samples = page.sample_count;
+        } else if (samples !== 800 || result.page !== undefined) {
+            return false;
+        }
+        return ["a", "b", "c"].every(channel => Array.isArray(result.lanes[channel])
+            && result.lanes[channel].length === samples && result.lanes[channel].every(Number.isFinite));
+    }
+
     guiExact(value, fields) {
         return value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === fields.length
             && fields.every(key => Object.prototype.hasOwnProperty.call(value, key));
@@ -1388,6 +1418,8 @@ class NativePluginControls {
         const scopeCreate = request.operation === "scope_sidechain_assignment_create";
         const scopeEdit = scopeRemove || scopeCreate;
         const scopeAssignment = scopeEdit || request.operation === "scope_sidechain_assignment_get";
+        const scopeCapture = request.operation === "scope_held_capture_get";
+        const scopePage = scopeCapture && request.page !== undefined;
         const scopeAssignmentFailure = () => ({
             ok: false, outcome: scopeEdit && dispatched ? "unknown" : "not_applied", error: {
                 code: "scope_sidechain_assignment_unavailable", message: "The exact Scope assignment could not be established",
@@ -1409,6 +1441,11 @@ class NativePluginControls {
                 ? ["operation", "expected_instance", "expected_send"] : ["operation", "expected_instance"])
                 || !this.insertChainUid(request.expected_instance)
                 || (scopeRemove && !this.insertChainUid(request.expected_send)))) return scopeAssignmentFailure();
+            if (scopeCapture && (!this.guiExact(request, scopePage
+                ? ["operation", "expected_instance", "page"] : ["operation", "expected_instance"])
+                || !this.insertChainUid(request.expected_instance)
+                || (scopePage && !this.scopeCapturePageRequest(request.page))))
+                throw new Error("invalid Scope held-capture request");
             if (cvStructure && !this.cvStructureRequest(request)) throw new Error("invalid fixed CV structure request");
             if (rumbleNamedParameters && !this.rumbleNamedParametersRequest(request)) throw new Error("invalid fixed Rumble named request");
             if (rumbleParameters && !this.rumbleParametersRequest(request)) throw new Error("invalid fixed Rumble parameter request");
@@ -1492,6 +1529,10 @@ class NativePluginControls {
                 throw new Error("unsupported one-lane nested Splitter remove API");
             if (stereoSendChange && capability.stereo_send_set_api !== "stereo_send_v1")
                 return stereoSendUnavailable();
+            if (scopeCapture && capability.scope_held_capture_api !== "held_800_v1")
+                throw new Error("unsupported Scope held-capture API");
+            if (scopePage && capability.scope_held_capture_page_api !== "held_pages_v1")
+                throw new Error("unsupported Scope held-capture page API");
             if (scopeAssignment && capability.scope_sidechain_assignment_api !== "authored_scope_assignment_v1")
                 return scopeAssignmentFailure();
             if (scopeRemove && capability.scope_sidechain_assignment_remove_api !== "recorded_scope_send_remove_v1")
@@ -1543,7 +1584,7 @@ class NativePluginControls {
                 if (current.error || current.device !== device)
                     throw new Error("The selected track's native instrument changed before insertion");
             }
-            if ((nestedSplitterRemove || scopeAssignment)
+            if ((nestedSplitterRemove || scopeAssignment || scopeCapture)
                 && (typeof this.component.bridge.insertGraphTransportStopped !== "function"
                     || !this.component.bridge.insertGraphTransportStopped() || !this.sameContext(before)))
                 throw new Error("A current document with stopped playback and recording is required");
@@ -1624,6 +1665,11 @@ class NativePluginControls {
             if (request.operation === "edit_numeric_parameter" && !this.numericEditResult(result)) throw new Error("invalid native numeric edit result");
             if (result.ok && (!result.instance || typeof result.instance.object_uid !== "string" || !result.instance.object_uid || typeof result.instance.class_uid !== "string" || !result.instance.class_uid)) throw new Error("native target identity unavailable");
             if (result.ok && request.expected_instance !== undefined && result.instance.object_uid !== request.expected_instance) throw new Error("native target instance changed");
+            if (scopeCapture && result.ok && (result.outcome !== "observed"
+                || result.instance.native_class !== "AudioEffect"
+                || result.instance.class_uid !== "36322412-AD90-4EE0-B63C-37929566B081"
+                || !this.scopeCaptureReply(result, scopePage ? request.page : undefined)))
+                throw new Error("invalid Scope held-capture reply");
             if (result.ok && request.operation === "model_catalog" && !this.modelResult(result, request)) throw new Error("invalid native current-selector model list contract");
             if (result.ok && request.operation === "set_parameter" && (typeof result.verified !== "boolean" || !result.before || typeof result.before !== "object" || !result.after || typeof result.after !== "object")) throw new Error("native mutation readback unavailable");
             if (result.ok && request.operation === "pedalboard_slot_swap"

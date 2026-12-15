@@ -32,6 +32,32 @@ Scope. Pass the same document, channels and Scope instance plus the read tool's
 `send_node` as `expected_send`. Keep transport stopped. After the result, read the
 assignment and mixer Sends again. Studio Pro records one Undo for the removal.
 
+## Read a held Scope capture
+
+Use `scope_held_capture_get` on Studio Pro 8.1.1 macOS arm64. On the exact
+stock Scope in insert slot `0`, enable Oneshot and capture a window.
+Stop playback and recording, then provide `scope_channel`, the
+`expected_instance` from `plugin_inspect`, and the `expected_document`
+from `host_status`.
+
+Omit `page` to read three complete 800-sample Float32 lanes. For an 800- or
+80,000-sample capture, start with `"page": {"offset": 0}`. Read the same
+document and Scope for every page. Copy the first response's
+`page.capture_sha256` to `page.expected_capture_sha256`, pass
+`page.next_offset` as the next request's `page.offset`, and concatenate
+each lane in order until `next_offset` is null. Each page holds up to
+2,000 samples per lane. Start again at offset zero if the held content
+changes. The hash identifies the samples and window. A hidden trace can
+retain earlier samples or clear to zero, so check trace visibility before
+interpreting an individual lane. The hold can survive a Send change,
+and the response carries no input-route or capture-time attribution.
+
+The tool refuses an unfinished hold, an unsupported window or layout, a busy mixer lock, and
+all-zero sample arrays. A Scope settings restore can clear the arrays while
+leaving the Oneshot marked complete.
+[Live 800-sample verification](evidence/2026-12-15-scope-held-capture.md)
+· [Live paged capture verification](evidence/2026-12-15-scope-held-capture-pages.md)
+
 ## Move, insert or remove a node
 
 `insert_slot_move` moves an effect immediately after another slot in the same supported Inserts graph. Open that rack's Routing tab. Use `plugin_inspect` with `node_scope: "graph"` to get the graph, slot-node and effect UUIDs. Use a fresh capture with `include_routing: true` to identify the destination slot's single current successor. Supply the source channel, rack slot, plugin and instance UUID, plus the graph UUID, source node, destination node, and destination's current successor UUID. Send canonical uppercase UUIDs and the current `expected_document`. The move is available on the tested Apple Silicon build of Studio Pro 8.1.1 with the matching native extension. After `applied_unverified`, read the graph and plugin values independently. One host Undo restored the two parallel branches, all graph and effect IDs, and all 144 reported values in the nested Splitter trial. Studio Pro kept the moved effect selected after Undo. [Nested slot move and Undo verification](evidence/2026-11-20-insert-slot-move.json)

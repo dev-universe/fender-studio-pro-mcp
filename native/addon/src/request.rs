@@ -106,6 +106,10 @@ enum Request {
     ScopeSidechainAssignmentGet {
         expected_instance: String,
     },
+    ScopeHeldCaptureGet {
+        expected_instance: String,
+        page: Option<node_inspect::scope_capture::PageRequest>,
+    },
     ScopeSidechainAssignmentCreate {
         expected_instance: String,
     },
@@ -476,6 +480,7 @@ impl Request {
             | Self::InsertChainCapture { .. }
             | Self::InsertChainRestore { .. }
             | Self::ScopeSidechainAssignmentGet { .. }
+            | Self::ScopeHeldCaptureGet { .. }
             | Self::ScopeSidechainAssignmentRemove { .. }
             | Self::ScopeSidechainAssignmentCreate { .. }
             | Self::InsertChainRelease { .. }
@@ -491,6 +496,9 @@ impl Request {
         match self {
             Self::CvPortStructureInspect { expected_instance }
             | Self::ScopeSidechainAssignmentGet { expected_instance }
+            | Self::ScopeHeldCaptureGet {
+                expected_instance, ..
+            }
             | Self::ScopeSidechainAssignmentCreate { expected_instance }
             | Self::ScopeSidechainAssignmentRemove {
                 expected_instance, ..
@@ -2104,6 +2112,7 @@ fn execute(ctx: &Context<'_>, request: Request, provider: &Provider) -> Value {
         | Request::ApplyCvPresetSettings { .. }
         | Request::PresetRelease { .. }
         | Request::ScopeSidechainAssignmentGet { .. }
+        | Request::ScopeHeldCaptureGet { .. }
         | Request::ScopeSidechainAssignmentRemove { .. }
         | Request::ScopeSidechainAssignmentCreate { .. }
         | Request::InspectAux { .. }
@@ -2770,6 +2779,9 @@ fn dispatch_device(
     }
     if matches!(request, Request::ScopeSidechainAssignmentGet { .. }) {
         return scope_sidechain::dispatch(ctx, auxiliary);
+    }
+    if let Request::ScopeHeldCaptureGet { ref page, .. } = request {
+        return scope_sidechain::dispatch_held_capture(ctx, page.as_ref());
     }
     if matches!(request, Request::CvPortStructureInspect { .. }) {
         return node_inspect::cv_ports::structure::dispatch(ctx);
