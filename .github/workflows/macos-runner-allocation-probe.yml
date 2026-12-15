@@ -1,23 +1,41 @@
-name: macOS runner allocation probe
+name: macOS full native checks on the alternate runner
 
 on:
   push:
     branches: [trial/macos-runner-allocation-375]
 
-permissions: {}
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: 1.88.0
 
 jobs:
-  allocation:
-    name: Allocation probe (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-26]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 2
+  native:
+    name: macOS arm64 native checks
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
-      - name: Confirm a macOS arm64 runner was assigned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 05eec6329f9b2dfa024aa6409670c02d49dce14c
+      - name: Verify the native build platform
+        run: test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
+      - name: Install Rust 1.88.0
+        run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt
+      - name: Test the server on macOS
+        run: cargo test --locked
+      - name: Check native formatting and library tests
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/native-addon
         run: |
-          uname -sm
-          sw_vers
-          test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
+          for crate in parameter-api editor-api node-api dsp-api preset-api; do
+            cargo fmt --manifest-path "native/$crate/Cargo.toml" -- --check
+            cargo test --manifest-path "native/$crate/Cargo.toml"
+          done
+          cargo fmt --manifest-path native/addon/Cargo.toml -- --check
+          cargo test --locked --release --manifest-path native/addon/Cargo.toml -- --test-threads=1
+      - name: Build and validate the native package without installation
+        run: sh native/build.sh
