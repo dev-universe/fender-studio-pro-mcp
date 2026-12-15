@@ -47,11 +47,12 @@ document and Scope for every page. Copy the first response's
 `page.next_offset` as the next request's `page.offset`, and concatenate
 each lane in order until `next_offset` is null. Each page holds up to
 2,000 samples per lane. Start again at offset zero if the held content
-changes. The hash identifies the samples and window. The hold can survive a
-Send change, and the response carries no input-route or capture-time attribution.
+changes. The hash identifies the samples and window. A hidden trace can
+retain earlier samples or clear to zero, so check trace visibility before
+interpreting an individual lane. The hold can survive a Send change,
+and the response carries no input-route or capture-time attribution.
 
-The tool refuses an
-unfinished hold, an unsupported window or layout, a busy mixer lock, and
+The tool refuses an unfinished hold, an unsupported window or layout, a busy mixer lock, and
 all-zero sample arrays. A Scope settings restore can clear the arrays while
 leaving the Oneshot marked complete.
 [Live 800-sample verification](evidence/2026-12-15-scope-held-capture.md)

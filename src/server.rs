@@ -338,7 +338,7 @@ impl McpServer {
             named::<operation::ScopeHeldCaptureGet>(
                 "scope_held_capture_get",
                 "scopeHeldCaptureGet",
-                "Read a completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Omit page to read all three lanes of an 800-sample snapshot. Start with page {offset:0} to read 800- or 80000-sample snapshots in pages of up to 2000 samples per lane. Use the returned next_offset and pass the first capture_sha256 as expected_capture_sha256 for each continuation. The digest identifies sample content. All-zero arrays are refused. The result has no capture timestamp or input-route attribution.",
+                "Read a completed Oneshot from the exact stock Scope at insert slot 0 in Studio Pro 8.1.1 macOS arm64. Stop transport and supply expected_document and the Scope instance UUID from plugin_inspect. Omit page to read all three lanes of an 800-sample snapshot. Start with page {offset:0} to read 800- or 80000-sample snapshots in pages of up to 2000 samples per lane. Use the returned next_offset and pass the first capture_sha256 as expected_capture_sha256 for each continuation. The digest identifies sample content. A hidden lane can retain earlier samples or clear to zero. All-zero arrays are refused. The result has no capture timestamp or input-route attribution.",
                 false,
             ),
             named::<operation::ScopeSidechainAssignmentRemove>(

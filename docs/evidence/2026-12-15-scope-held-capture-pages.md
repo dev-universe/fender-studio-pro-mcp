@@ -1,6 +1,6 @@
 # Studio Pro Scope paged Oneshot capture
 
-R653 and R654 used Studio Pro 8.1.1 build 113103 on macOS arm64. Each
+R653, R654 and R655 used Studio Pro 8.1.1 build 113103 on macOS arm64. Each
 trial opened a write-protected scratch song with one MCP owner and bound the
 Scope at slot zero to its exact instance and the active document. A stock
 Tone Generator fed the Scope through the song's existing Send. The Main
@@ -49,7 +49,25 @@ sample content and window width. The observation exposes neither capture
 time nor the provenance of the held signal.
 
 R654 issued 176 requests in 17.143 seconds. The host ran for 53.663 seconds.
-Both trials quit without saving. The protected song hashes, all 31 Scope
+
+## Hidden C trace
+
+R655 used the same paged code with a Mixtool phase inversion on the right
+channel of the 440 Hz stereo source. A and B were assigned to Side Left
+and Side Right, respectively. Their held samples were opposite in phase.
+For each phase, two exact 800-sample MCP reads returned identical lanes.
+While C was visible, choosing Side Left produced an exact 800-sample
+match to A and choosing Side Right produced an exact match to B.
+
+After hiding C and retriggering with the Side Right selection unchanged,
+all 800 samples in C matched the preceding visible C. The new A and B
+samples continued to be opposite in phase. Changing the C source to Side
+Left while it was hidden and retriggering returned an all-zero C lane.
+A and B remained active. A held lane can therefore contain residual data
+when that trace is hidden. R655 issued 177 requests in 16.473 seconds.
+The host ran for 51.495 seconds.
+
+All three trials quit without saving. The protected song hashes, all 31 Scope
 DSP rows and the exact Send were checked. The 18 managed installation files
 and nine profile files were restored. Raw captures, songs and host logs
 stay outside Git.
