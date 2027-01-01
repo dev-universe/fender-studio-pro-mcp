@@ -155,6 +155,10 @@ Ctrl+C로 `hold`를 종료한 뒤 연결을 진단하세요.
 - Volcano 2
 - Volcano 3
 
+#### Waves
+
+Studio Pro에서 WaveShell 17.1을 통해 VST3 이펙트 84개를 불러왔습니다. 각 이펙트에서 대표 파라미터 하나를 바꾸고 별도로 읽어 원래 값으로 복원했습니다. [84개 전체 목록과 검증한 파라미터](docs/evidence/2027-01-02-waves-vst3.md) · [Waves 사용법](docs/PLUGIN_WORKFLOWS.md#waves-vst3)
+
 #### Xfer Records Serum 2
 
 두 제품 모두 2.1.5에서 프리셋 적용과 MIDI 라우팅을 검증했습니다. [Serum 2와 Serum 2 FX 사용 방법](docs/PLUGIN_WORKFLOWS.md#serum-2-and-serum-2-fx)
