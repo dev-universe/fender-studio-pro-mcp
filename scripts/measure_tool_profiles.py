@@ -26,6 +26,12 @@ def main():
             ])
             try:
                 tools = client.request("tools/list")["tools"]
+                if profile == "full":
+                    definitions = {tool["name"]: tool for tool in tools}
+                elif any(definitions.get(tool["name"]) != tool for tool in tools):
+                    raise ValueError(f"{profile} changed a tool definition")
+                if client.request("tools/list")["tools"] != tools:
+                    raise ValueError(f"{profile} returned an unstable tool list")
                 payload = json.dumps(tools, ensure_ascii=False, separators=(",", ":"))
                 row = {"profile": profile, "tools": len(tools), "bytes": len(payload.encode())}
                 if encoder:

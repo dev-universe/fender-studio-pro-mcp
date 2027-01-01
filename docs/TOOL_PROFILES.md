@@ -27,7 +27,8 @@ replace the server's operation validation.
 
 Run the following from the repository root with the usual MCP owner stopped.
 The script starts each profile in sequence with a temporary data directory.
-It issues `initialize` and `tools/list`. The optional token counter requires
+It checks repeated tool listings and compares each selected definition with
+the full catalog. The optional token counter requires
 the Python package `tiktoken`. Omit the encoding flag for byte counts alone.
 
 ```sh
