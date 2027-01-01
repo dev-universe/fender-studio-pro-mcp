@@ -1,9 +1,40 @@
 {
   "schema": 1,
-  "updated_date": "2026-12-16",
-  "status": "PAUSED_DEC15_SCOPE_PAGES_MERGED_AMPIRE_STEMS_READY",
+  "updated_date": "2027-01-02",
+  "status": "WAVES_P0_STATIC_COMPLETE_HOST_PENDING_TOOL_PROFILES_MERGED",
   "resume_phrase": "진행 재개해",
-  "resume_document": "docs/LOOP_HANDOFF_2026-12-15_PLUGIN_RESUME.md",
+  "resume_document": "docs/LOOP_HANDOFF_2027-01-02_WAVES.md",
+  "waves_p0": {
+    "priority": "Waves VST3 photo favorites before earlier plugin work",
+    "photo_classes": 84,
+    "other_cached_effect_classes": 652,
+    "arm64_bundle_candidates": 76,
+    "host_support_pending": 84,
+    "first_trials": [
+      "CLA-76 Stereo",
+      "F6 Stereo",
+      "F6-RTA Stereo",
+      "PuigChild 660 Mono",
+      "PuigChild 670 Stereo",
+      "WLM Meter Stereo"
+    ],
+    "tools": {
+      "REA": "7.2.0",
+      "Ghidra": "12.2",
+      "Craft-Anything CLI": "0.8.0"
+    },
+    "profile_pr": 377,
+    "profile_head": "3b612d5d2d36484a1253e7cfbd0d655b348dbb81",
+    "profile_run": 53179717984,
+    "profile_merge": "654a26010954972790e81c97ff002b878e562bc5",
+    "ci_pr": 378,
+    "ci_head": "e6a30f7074cbac5a1d4c19ef6e281ad0dd94fd66",
+    "ci_run": 53177767353,
+    "ci_merge": "098116c1d9caaeed4ae3a49c7ace7e5461e44df4",
+    "main_run": 53180857810,
+    "open_pull_requests": [],
+    "next": "Confirm vendor distribution and map instrument, track and effect class identities in a protected scratch song. Start with CLA-76 Stereo."
+  },
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
     "main_at_checkpoint": "555215ecd2d0ad530eeb878b118b570798f16323",
