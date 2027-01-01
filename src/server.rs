@@ -23,6 +23,38 @@ use crate::{
 #[derive(Clone)]
 pub struct McpServer {
     runtime: RuntimeHandle,
+    catalog: std::sync::Arc<[ToolSpec]>,
+}
+
+#[derive(Clone, Copy, Debug, Default, clap::ValueEnum)]
+pub enum ToolProfile {
+    #[default]
+    Full,
+    Named,
+    PluginInspect,
+}
+
+impl ToolProfile {
+    fn catalog(self) -> Vec<ToolSpec> {
+        let mut tools = McpServer::specs();
+        tools.retain(|spec| {
+            let name = spec.tool.name.as_ref();
+            match self {
+                Self::Full => true,
+                Self::Named => !matches!(name, "operation_run" | "operations_list"),
+                Self::PluginInspect => matches!(
+                    name,
+                    "host_status"
+                        | "plugins_list"
+                        | "plugin_catalog"
+                        | "plugin_inspect"
+                        | "plugin_parameters"
+                        | "plugin_parameter_digest"
+                ),
+            }
+        });
+        tools
+    }
 }
 
 struct ToolSpec {
@@ -94,8 +126,11 @@ fn hardware_query(args: serde_json::Map<String, Value>) -> Result<(), ErrorData>
 }
 
 impl McpServer {
-    pub fn new(runtime: RuntimeHandle) -> Self {
-        Self { runtime }
+    pub fn new(runtime: RuntimeHandle, profile: ToolProfile) -> Self {
+        Self {
+            runtime,
+            catalog: profile.catalog().into(),
+        }
     }
 
     fn specs() -> Vec<ToolSpec> {
@@ -658,10 +693,10 @@ impl ServerHandler for McpServer {
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        Self::specs()
-            .into_iter()
+        self.catalog
+            .iter()
             .find(|spec| spec.tool.name == name)
-            .map(|spec| spec.tool)
+            .map(|spec| spec.tool.clone())
     }
 
     async fn list_tools(
@@ -670,7 +705,7 @@ impl ServerHandler for McpServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         Ok(ListToolsResult {
-            tools: Self::specs().into_iter().map(|spec| spec.tool).collect(),
+            tools: self.catalog.iter().map(|spec| spec.tool.clone()).collect(),
             ..Default::default()
         })
     }
@@ -681,8 +716,9 @@ impl ServerHandler for McpServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let mut args = request.arguments.unwrap_or_default();
-        let spec = Self::specs()
-            .into_iter()
+        let spec = self
+            .catalog
+            .iter()
             .find(|spec| spec.tool.name == request.name)
             .ok_or_else(|| ErrorData::invalid_params("Unknown tool", None))?;
         if request.name == "operations_list" {
@@ -852,6 +888,44 @@ mod tests {
     const EXPECTED_TOOL_COUNT: usize = 75;
 
     use super::*;
+
+    #[test]
+    fn profiles_preserve_named_contracts_and_hide_generic_dispatch() {
+        let all = ToolProfile::default().catalog();
+        assert_eq!(all.len(), EXPECTED_TOOL_COUNT);
+        let named = ToolProfile::Named.catalog();
+        let expected: Vec<_> = all
+            .iter()
+            .filter(|spec| !matches!(spec.tool.name.as_ref(), "operation_run" | "operations_list"))
+            .map(|spec| &spec.tool)
+            .collect();
+        assert_eq!(named.len(), EXPECTED_TOOL_COUNT - 2);
+        assert_eq!(
+            named.iter().map(|spec| &spec.tool).collect::<Vec<_>>(),
+            expected
+        );
+    }
+
+    #[test]
+    fn plugin_inspection_catalog_limits_names_and_schema_bytes() {
+        let catalog = ToolProfile::PluginInspect.catalog();
+        let tools: Vec<_> = catalog.iter().map(|spec| &spec.tool).collect();
+        assert_eq!(
+            tools
+                .iter()
+                .map(|tool| tool.name.as_ref())
+                .collect::<Vec<_>>(),
+            [
+                "host_status",
+                "plugins_list",
+                "plugin_catalog",
+                "plugin_parameters",
+                "plugin_inspect",
+                "plugin_parameter_digest"
+            ]
+        );
+        assert!(serde_json::to_vec(&tools).unwrap().len() < 12_000);
+    }
 
     #[test]
     fn multi_child_filter_env_tool_schema_admits_only_the_closed_comparison() {
