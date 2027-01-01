@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "updated_date": "2027-01-02",
-  "status": "WAVES_P0_STATIC_COMPLETE_HOST_PENDING_TOOL_PROFILES_MERGED",
+  "status": "WAVES_P0_84_REPRESENTATIVE_CONTROLS_VERIFIED_REOPEN_DISPLAY_DELTA",
   "resume_phrase": "진행 재개해",
-  "resume_document": "docs/LOOP_HANDOFF_2027-01-02_WAVES.md",
+  "resume_document": "docs/LOOP_HANDOFF_2027-01-02_WAVES_LIVE.md",
   "waves_p0": {
     "priority": "Waves VST3 photo favorites before earlier plugin work",
     "photo_classes": 84,
     "other_cached_effect_classes": 652,
     "arm64_bundle_candidates": 76,
-    "host_support_pending": 84,
+    "host_support_pending": 0,
     "first_trials": [
       "CLA-76 Stereo",
       "F6 Stereo",
@@ -33,7 +33,16 @@
     "ci_merge": "098116c1d9caaeed4ae3a49c7ace7e5461e44df4",
     "main_run": 53180857810,
     "open_pull_requests": [],
-    "next": "Confirm vendor distribution and map instrument, track and effect class identities in a protected scratch song. Start with CLA-76 Stereo."
+    "next": "Use the verified Waves VST3 class table. Isolate the CLA MixHub Change Notify Insert difference on reopen before claiming complete raw state persistence.",
+    "host_effect_classes_observed": 84,
+    "reported_rows": 14351,
+    "verified_edits": 84,
+    "display_differences_after_restart": 1,
+    "native_value_differences_after_restart": 269,
+    "host_validation_pr": 379,
+    "host_validation_head": "35af9a76e25f46f99cefe9029e14a1f88e26eda2",
+    "host_validation_merge": "0574ebd82815cc202438a7d2624142877ae93b91",
+    "host_validation_run": 53185450165
   },
   "dec14_plugin_resume": {
     "verified_host_build": "113103",
