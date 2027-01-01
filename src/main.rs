@@ -40,7 +40,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Serve MCP JSON-RPC over stdin and stdout.
-    Serve,
+    Serve {
+        /// Choose which tools are advertised and callable for this server process.
+        #[arg(long, env = "FSP_TOOL_PROFILE", value_enum, default_value = "full")]
+        tool_profile: server::ToolProfile,
+    },
     /// Install the DAW bridge and EditTasks; restart Studio Pro afterward.
     Install {
         #[arg(long)]
@@ -240,9 +244,9 @@ async fn main() -> Result<()> {
                 stdout.flush().await?;
             }
         }
-        Command::Serve => {
+        Command::Serve { tool_profile } => {
             let runtime = RuntimeHandle::start(cli.config)?;
-            let service = server::McpServer::new(runtime)
+            let service = server::McpServer::new(runtime, tool_profile)
                 .serve(rmcp::transport::stdio())
                 .await?;
             service.waiting().await?;

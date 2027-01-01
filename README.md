@@ -78,6 +78,10 @@ Configure your MCP client to start `serve` with the absolute path to your built 
 
 Start the client and ask it to call `host_status` to confirm it can see the open song.
 
+For a smaller tool list, set `args` to `["serve", "--tool-profile", "named"]`.
+For plugin discovery and parameter reads, use `plugin-inspect`.
+See [tool profiles and measured sizes](docs/TOOL_PROFILES.md).
+
 ## Usage
 
 The client can inspect the open song, edit tracks and MIDI notes, adjust the mixer and transport, and change supported built-in plugin settings. Try these prompts in your scratch song.
