@@ -142,6 +142,14 @@ from the inspected row, its current `expected_active` state, and the desired
 the last active output. Disabling an output removes its mixer channel. Verify
 your mixer routing with `channels_list` after a change.
 
+## Waves VST3
+
+Choose the exact effect name and class ID from `plugin_catalog`. F6 Stereo and F6-RTA Stereo share a bundle but have different IDs. Use a mono track for PuigChild 660 Mono. Use `plugin_inspect` on the inserted slot and bind the current document and instance before writing.
+
+Read `plugin_parameters` with `source: "dsp"` until the last page. Match the display label to its canonical name on that instance. For example, WLM Meter Stereo exposes Target as `vstp6` on the tested build. Use an independent read after `plugin_parameter_set`. Compare the section switches as well as the edited value. Changing CLA MixHub's preamp filter frequency also switched on the section.
+
+[Waves insert, edit, restore and reopen results](evidence/2027-01-02-waves-vst3.md)
+
 ## Serum 2 and Serum 2 FX
 
 Call `host_status` for the current document token. Use `serum2_load` with

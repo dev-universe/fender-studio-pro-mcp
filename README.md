@@ -155,6 +155,10 @@ The 23 products below have verified preset workflows. Parameter and MIDI coverag
 - Volcano 2
 - Volcano 3
 
+#### Waves
+
+Studio Pro loaded 84 VST3 effects through WaveShell 17.1. Each effect passed a change, independent read and restore on one control. [All 84 effects and tested controls](docs/evidence/2027-01-02-waves-vst3.md) · [Waves workflow](docs/PLUGIN_WORKFLOWS.md#waves-vst3)
+
 #### Xfer Records Serum 2
 
 Preset application and MIDI routing were verified on version 2.1.5. [Serum 2 and Serum 2 FX workflows](docs/PLUGIN_WORKFLOWS.md#serum-2-and-serum-2-fx)
