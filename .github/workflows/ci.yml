@@ -34,8 +34,28 @@ jobs:
       - name: Check the server and bridge without a DAW
         run: bash scripts/check.sh
 
+  scope:
+    name: Check native build inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      native: ${{ steps.changes.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          native=$(sh scripts/native_ci_required.sh "$BASE_SHA")
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+
   native:
     name: macOS arm64 native checks
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.native != 'false') }}
     runs-on: >-
       ${{ github.run_attempt == '2' && 'macos-26'
           || (github.run_attempt == '1' && github.event_name == 'pull_request') && 'xcode-27'

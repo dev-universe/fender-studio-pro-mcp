@@ -44,9 +44,15 @@ state and exercise the native request deadline with large synthetic capsules.
 Native builds currently report an existing `dead_code` warning for
 `request::external_menu::observe`.
 
-The `Core offline checks` and `macOS arm64 native checks` CI jobs run on pull
-requests and pushes to `main`. Native tests use mocks. CI does not prove that a
-command works in the DAW or with physical hardware. See
+Pull requests and pushes to `main` run `Core offline checks`. A Linux job
+compares the proposed merge or push with its base. Changes limited to
+documentation, site content, JS tests, the MCP CLI and tool catalog, or
+measurement scripts can skip the Mac job. Edits to platform bindings and
+native references in the CLI or server trigger the Mac job.
+Other changes, including native builds and CI configuration, run
+`macOS arm64 native checks`. Missing diff information triggers the Mac job.
+Native tests use mocks. Verify live workflows separately in the DAW or on
+physical hardware. See
 [native integration](native/README.md) for ABI and SDK validation requirements.
 
 If GitHub cancels the macOS job before assigning a runner, use **Re-run failed
